@@ -53,6 +53,7 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/admin-portal/admin-portal.component').then((m) => m.AdminPortalComponent),
     children: [
       { path: '', redirectTo: 'orders', pathMatch: 'full' },
+      { path: 'media-library', loadComponent: () => import('./pages/admin-media-library/admin-media-library.component').then(m => m.AdminMediaLibraryComponent), title: 'Media Library — Monk Hagen' },
       { path: 'banner', loadComponent: () => import('./pages/admin-banner/admin-banner.component').then((m) => m.AdminBannerComponent), title: 'Announcement Banner — Monk Hagen' },
       { path: 'dashboard', redirectTo: '/dashboard', pathMatch: 'full' },
       { path: 'ledger', loadComponent: () => import('./pages/admin-ledger/admin-ledger.component').then((m) => m.AdminLedgerComponent), title: 'Ledger — Monk Hagen' },

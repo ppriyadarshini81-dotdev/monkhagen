@@ -13,8 +13,10 @@ function mediaUrl(value) {
 function reject(res) { return res.status(400).json({ message: 'Invalid request fields. Check their types, lengths and supported ranges.' }); }
 
 function requestShape(req, res, next) {
+  const mediaLibrary = req.path === '/admin/media' || req.path.startsWith('/admin/media/');
   for (const [key, value] of Object.entries(req.query)) {
-    if (!text(key, 60, 1) || !text(value, key === 'url' ? 2048 : 200)) return reject(res);
+    const max = mediaLibrary && key === 'cursor' ? 4096 : mediaLibrary && ['prefix', 'folder'].includes(key) ? 513 : key === 'url' ? 2048 : 200;
+    if (!text(key, 60, 1) || !text(value, max)) return reject(res);
     if (['page','limit','offset'].includes(key) && (!/^\d{1,6}$/.test(value) || Number(value) > (key === 'limit' ? 100 : 100000) || (key !== 'offset' && Number(value) < 1))) return reject(res);
     if (key === 'featured' && !['true','false'].includes(value)) return reject(res);
   }
