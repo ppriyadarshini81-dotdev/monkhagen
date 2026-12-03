@@ -19,8 +19,12 @@ export class HeaderComponent implements OnDestroy {
   @ViewChild('menuPanel') private menuPanel?: ElementRef<HTMLElement>;
   user$: Observable<User | null>;
   menuOpen = false;
-  announcementsPaused = false;
   announcements = DEFAULT_BANNER_MESSAGES;
+  announcementPosition = 1;
+  announcementAnimating = false;
+  @ViewChild('announcementBanner') private announcementBanner?: ElementRef<HTMLElement>;
+  private announcementMoving = false;
+  private announcementTimer?: ReturnType<typeof setInterval>;
   showProfileHint = false;
   private readonly subscriptions = new Subscription();
   private profileHintTimer?: ReturnType<typeof setTimeout>;
@@ -32,7 +36,13 @@ export class HeaderComponent implements OnDestroy {
     private bannerSettings: BannerSettingsService
   ) {
     this.user$ = this.auth.user$;
-    this.subscriptions.add(this.bannerSettings.messages$.subscribe(messages => this.announcements = messages));
+    this.subscriptions.add(this.bannerSettings.messages$.subscribe(messages => {
+      this.announcements = messages.length ? messages : DEFAULT_BANNER_MESSAGES;
+      this.announcementPosition = 1;
+      this.announcementAnimating = false;
+      this.announcementMoving = false;
+      this.startAnnouncementTimer();
+    }));
     this.subscriptions.add(this.bannerSettings.get().subscribe({ error: () => {} }));
     this.subscriptions.add(this.user$.subscribe((user) => {
       if (user && sessionStorage.getItem('mh_show_profile_hint') === '1') {
@@ -51,6 +61,46 @@ export class HeaderComponent implements OnDestroy {
 
   get isAdmin(): boolean {
     return this.auth.isAdmin;
+  }
+
+  get announcementSlides(): string[] {
+    return [this.announcements[this.announcements.length - 1], ...this.announcements, this.announcements[0]];
+  }
+
+  get currentAnnouncementIndex(): number {
+    return (this.announcementPosition - 1 + this.announcements.length) % this.announcements.length;
+  }
+
+  previousAnnouncement(): void { this.moveAnnouncement(-1); }
+  nextAnnouncement(): void { this.moveAnnouncement(1); }
+
+  finishAnnouncementSlide(): void {
+    this.announcementMoving = false;
+    if (this.announcementPosition === 0 || this.announcementPosition === this.announcements.length + 1) {
+      this.announcementAnimating = false;
+      this.announcementPosition = this.announcementPosition === 0 ? this.announcements.length : 1;
+    }
+  }
+
+  private moveAnnouncement(direction: number, automatic = false): void {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) this.announcementMoving = false;
+    if (this.announcements.length < 2 || this.announcementMoving) return;
+    this.announcementAnimating = !reducedMotion;
+    this.announcementMoving = !reducedMotion;
+    this.announcementPosition += direction;
+    if (reducedMotion) this.finishAnnouncementSlide();
+    if (!automatic) this.startAnnouncementTimer();
+  }
+
+  private startAnnouncementTimer(): void {
+    if (this.announcementTimer) clearInterval(this.announcementTimer);
+    if (this.announcements.length < 2) return;
+    this.announcementTimer = setInterval(() => {
+      if (document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+          this.announcementBanner?.nativeElement.matches(':hover, :focus-within')) return;
+      this.moveAnnouncement(1, true);
+    }, 2000);
   }
 
   dismissProfileHint(): void {
@@ -106,6 +156,7 @@ export class HeaderComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.announcementTimer) clearInterval(this.announcementTimer);
     this.subscriptions.unsubscribe();
     this.menuOpen = false;
     this.syncScrollLock();

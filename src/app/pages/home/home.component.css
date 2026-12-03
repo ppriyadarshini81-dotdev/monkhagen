@@ -342,18 +342,23 @@
 .mh-testimonial-section {
   padding-bottom: 32px;
 }
+.mh-testimonial-section .mh-sec-head { margin-bottom: 52px; }
 
 .mh-testimonials {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px clamp(24px, 6vw, 96px);
 }
 
 .mh-testimonial {
-  padding: 28px;
+  min-width: 0;
+  min-height: 168px;
+  margin: 0;
+  padding: 28px 30px;
   transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
 }
 
+.mh-testimonial--featured,
 .mh-testimonial:hover {
   transform: translateY(-5px);
   background: var(--mh-accent-2);
@@ -368,7 +373,7 @@
 }
 
 .mh-testimonial blockquote {
-  margin: 0 0 20px;
+  margin: 0;
   font-size: 16px;
   line-height: 1.65;
 }
@@ -560,7 +565,7 @@
     display: flex;
     gap: 16px;
     overflow-x: auto;
-    padding: 2px 2px 12px;
+    padding: 8px 2px 12px;
     scroll-padding-inline: 2px;
     scroll-snap-type: x mandatory;
     overscroll-behavior-inline: contain;
@@ -575,6 +580,7 @@
 }
 
 @media (max-width: 640px) {
+  .mh-testimonial-section .mh-sec-head { margin-bottom: 24px; }
   .mh-hero { height: auto; aspect-ratio: 16 / 9; min-height: 0; }
   .mh-hero__dots { bottom: 12px; gap: 6px; }
   .mh-hero__dots button { width: 22px; min-height: 12px; background-clip: content-box; padding-block: 4px; }

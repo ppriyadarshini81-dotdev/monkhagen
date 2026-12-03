@@ -340,7 +340,7 @@ app-admin-analytics .refresh:active:not(:disabled) { transform: translateY(0); }
 }
 
 @media (max-width: 767px) {
-  :root { --mh-nav-h: 64px; }
+  :root { --mh-nav-h: 64px; --mh-announcement-h: 48px; }
   .mh-container { padding-inline: 16px; }
   .mh-section { padding-block: 42px; }
   .mh-input, .mh-select, .mh-textarea { min-height: 46px; font-size: 16px; }
@@ -379,6 +379,7 @@ app-admin-analytics .refresh:active:not(:disabled) { transform: translateY(0); }
 }
 
 @media (max-width: 359px) {
+  :root { --mh-announcement-h: 64px; }
   app-product-details .mh-pd { padding-inline: 12px; }
   app-product-details .mh-pd__buy { grid-template-columns: 1fr; }
   app-product-details .mh-qty { justify-self: start; }

@@ -22,7 +22,7 @@ import { MetaPixelService } from '../../services/meta-pixel.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, ProductExploreComponent],
   templateUrl: './product-details.component.html',
-  styleUrl: './product-details.component.css'
+  styleUrls: ['./product-details.component.css', './product-benefits.css']
 })
 export class ProductDetailsComponent implements OnInit, OnDestroy {
   readonly cachedMediaUrl = cachedMediaUrl;

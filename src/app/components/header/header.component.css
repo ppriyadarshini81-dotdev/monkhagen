@@ -22,53 +22,45 @@
 
 .mh-announcement {
   display: flex;
+  align-items: stretch;
   height: var(--mh-announcement-h);
-  background: #000;
+  background: #142580;
   color: #fff;
 }
-
 .mh-announcement__viewport { flex: 1; min-width: 0; overflow: hidden; }
-.mh-announcement__track {
+.mh-announcement__track { display: flex; width: 100%; height: 100%; }
+.mh-announcement__track.is-animated { transition: transform 450ms ease; }
+.mh-announcement__message {
   display: flex;
-  width: max-content;
-  height: 100%;
-  animation: mh-announcement-scroll 28s linear infinite;
-}
-.mh-announcement__group {
-  display: flex;
-  flex-shrink: 0;
+  flex: 0 0 100%;
   align-items: center;
-  justify-content: space-around;
-  min-width: calc(100vw - 44px);
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 8px;
+  text-align: center;
+  font-size: clamp(.75rem, 1.3vw, .875rem);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
-.mh-announcement__group span {
-  flex-shrink: 0;
-  padding-inline: clamp(28px, 5vw, 96px);
-  font-size: .875rem;
-  font-weight: 500;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.mh-announcement__track.is-paused,
-.mh-announcement__viewport:hover .mh-announcement__track { animation-play-state: paused; }
-.mh-announcement__toggle {
+.mh-announcement__arrow {
   display: grid;
   place-items: center;
-  flex: 0 0 44px;
+  flex: 0 0 40px;
   padding: 0;
   border: 0;
-  background: #000;
-  color: #fff;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
-.mh-announcement__toggle svg { width: 16px; height: 16px; }
-.mh-announcement__toggle:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
-@keyframes mh-announcement-scroll { to { transform: translateX(-50%); } }
+.mh-announcement__arrow svg { width: 18px; height: 18px; }
+.mh-announcement__arrow:hover { background: rgb(255 255 255 / 8%); }
+.mh-announcement__arrow:disabled { opacity: .35; cursor: default; }
+.mh-announcement__arrow:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 @media (prefers-reduced-motion: reduce) {
-  .mh-announcement__track { animation: none; width: 100%; }
-  .mh-announcement__viewport { overflow-x: auto; }
-  .mh-announcement__group { min-width: 100%; }
-  .mh-announcement__group[aria-hidden], .mh-announcement__toggle { display: none; }
+  .mh-announcement__track.is-animated { transition: none; }
 }
 
 .mh-logo {

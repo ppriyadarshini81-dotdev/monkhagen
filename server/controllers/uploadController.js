@@ -1,5 +1,5 @@
 const multer = require('multer');
-const { uploadPath, ALLOWED_MIME, MAX_IMAGE_SIZE, MAX_VIDEO_SIZE } = require('../config/r2');
+const { uploadPath, validateLibraryFolder, publicObjectUrl, ALLOWED_MIME, MAX_IMAGE_SIZE, MAX_VIDEO_SIZE } = require('../config/r2');
 const asyncHandler = require('../middleware/asyncHandler');
 const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
@@ -26,7 +26,11 @@ const videoUpload = multer({ storage: upload.storage,
   fileFilter: (_req, file, cb) => cb(file.mimetype === 'video/mp4' ? null : Object.assign(new Error('Only MP4 videos are permitted here.'), { status: 400 }), file.mimetype === 'video/mp4') });
 
 exports.receiveUploads = asyncHandler(async (req, res, next) => {
-  if (req.query.folder !== undefined && !['products','banners','logos','videos'].includes(req.query.folder)) {
+  if (req.libraryUpload) {
+    validateLibraryFolder(req.query.folder);
+    publicObjectUrl('configuration-check');
+    if (!['image', 'video'].includes(req.query.type)) return res.status(400).json({ message: 'Select image or video uploads.' });
+  } else if (req.query.folder !== undefined && !['products','banners','logos','videos'].includes(req.query.folder)) {
     return res.status(400).json({ message: 'Invalid upload folder.' });
   }
   req.uploadDirectory = await mkdtemp(path.join(tmpdir(), 'monkhagen-upload-'));
@@ -38,7 +42,8 @@ exports.receiveUploads = asyncHandler(async (req, res, next) => {
   };
   res.once('finish', cleanup);
   res.once('close', cleanup);
-  const handler = req.query.folder === 'videos' ? videoUpload.array('images', 1) : upload.array('images', 8);
+  const isVideo = req.libraryUpload ? req.query.type === 'video' : req.query.folder === 'videos';
+  const handler = isVideo ? videoUpload.array('images', 1) : upload.array('images', 8);
   handler(req, res, next);
 });
 
@@ -49,12 +54,12 @@ exports.uploadImages = asyncHandler(async (req, res) => {
   }
 
   const allowed = ['products', 'banners', 'logos', 'videos'];
-  const folder = allowed.includes(req.query.folder) ? req.query.folder : 'products';
+  const folder = req.libraryUpload ? validateLibraryFolder(req.query.folder) : allowed.includes(req.query.folder) ? req.query.folder : 'products';
 
   try {
     const results = [];
     // Stream files sequentially from temporary disk, not eight large buffers.
-    for (const file of req.files) results.push(await uploadPath(file, folder));
+    for (const file of req.files) results.push(await uploadPath(file, folder, Boolean(req.libraryUpload)));
     res.status(201).json({
       urls: results.map((r) => r.url),
       keys: results.map((r) => r.key)

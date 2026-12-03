@@ -79,25 +79,44 @@ async function uploadFile(buffer, mimeType, folder = 'products') {
   return { key, url };
 }
 
-function validateUpload(detectedMime, declaredMime, size, folder) {
+function validateLibraryFolder(folder) {
+  if (typeof folder !== 'string' || !folder || folder.length > 512 || /[\u0000-\u001f\u007f\\]/.test(folder) ||
+      folder.split('/').some(part => !part || part === '.' || part === '..' || part.trim() !== part)) {
+    throw Object.assign(new Error('Use folder names without empty segments, surrounding spaces or dot paths.'), { status: 400 });
+  }
+  return folder;
+}
+
+function publicObjectUrl(key) {
+  let base;
+  try { base = new URL(PUBLIC_URL); } catch {}
+  if (!base || base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) {
+    throw Object.assign(new Error('Public media URL is not configured.'), { status: 503, code: 'R2_PUBLIC_URL_MISSING' });
+  }
+  return `${PUBLIC_URL}/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+function validateUpload(detectedMime, declaredMime, size, folder, library = false) {
   if (!ALLOWED_MIME.has(detectedMime) || detectedMime !== declaredMime) {
     throw Object.assign(new Error('File content does not match a supported image or MP4 type.'), { status: 400 });
   }
   if (!Number.isSafeInteger(size) || size < 1 || size > maxSizeFor(detectedMime)) {
     throw Object.assign(new Error('File exceeds the permitted upload size.'), { status: 413 });
   }
+  if (library) { validateLibraryFolder(folder); return; }
   const defectFolder = /^ReturnDefectiveItem\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(folder);
   if ((!['products','banners','logos','videos','reviews'].includes(folder) && !defectFolder) || (detectedMime === 'video/mp4') !== (folder === 'videos')) {
     throw Object.assign(new Error('Select the appropriate image or video upload folder.'), { status: 400 });
   }
 }
 
-async function uploadPath(file, folder = 'products') {
+async function uploadPath(file, folder = 'products', library = false) {
   const { fileTypeFromFile } = await import('file-type');
   let detected;
   try { detected = await fileTypeFromFile(file.path); } catch {}
   const info = await stat(file.path);
-  validateUpload(detected?.mime, file.mimetype, info.size, folder);
+  validateUpload(detected?.mime, file.mimetype, info.size, folder, library);
+  if (library) publicObjectUrl('configuration-check');
   const key = `${folder}/${randomUUID()}.${EXT_MAP[detected.mime]}`;
   const body = createReadStream(file.path);
   try {
@@ -105,7 +124,7 @@ async function uploadPath(file, folder = 'products') {
       ContentType: detected.mime, CacheControl: 'public, max-age=31536000, immutable',
       ContentDisposition: detected.mime === 'video/mp4' ? 'attachment' : 'inline' }));
   } finally { body.destroy(); }
-  return { key, url: PUBLIC_URL ? `${PUBLIC_URL}/${key}` : key };
+  return { key, url: library ? publicObjectUrl(key) : PUBLIC_URL ? `${PUBLIC_URL}/${key}` : key };
 }
 
 /**
@@ -130,5 +149,5 @@ async function deleteFile(keyOrUrl) {
 }
 
 module.exports = {
-  s3, uploadFile, uploadPath, validateUpload, deleteFile, ALLOWED_MIME, MAX_IMAGE_SIZE, MAX_VIDEO_SIZE
+  s3, uploadFile, uploadPath, validateUpload, validateLibraryFolder, publicObjectUrl, deleteFile, ALLOWED_MIME, MAX_IMAGE_SIZE, MAX_VIDEO_SIZE
 };
