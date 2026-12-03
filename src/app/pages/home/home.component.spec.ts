@@ -105,14 +105,14 @@ describe('HomeComponent banner carousel', () => {
     home.ngOnDestroy();
   }));
 
-  it('auto-scrolls founder quotes every two seconds on mobile and tablet', fakeAsync(() => {
+  it('auto-scrolls all six quote cards every two seconds on mobile and tablet', fakeAsync(() => {
     const home = createHome();
     spyOn(window, 'matchMedia').and.callFake((query: string) => ({
       matches: query.includes('max-width'),
       media: query
     } as MediaQueryList));
     const scrollTo = jasmine.createSpy('scrollTo');
-    const cards = [0, 260, 520].map(offsetLeft => ({ offsetLeft } as HTMLElement));
+    const cards = home.testimonials.map((_, index) => ({ offsetLeft: index * 260 } as HTMLElement));
     const track = {
       offsetLeft: 0,
       querySelectorAll: () => cards,
@@ -122,7 +122,7 @@ describe('HomeComponent banner carousel', () => {
     home.ngAfterViewInit();
     tick(2000);
     expect(scrollTo).toHaveBeenCalledWith({ left: 260, behavior: 'smooth' });
-    tick(4000);
+    tick(10000);
     expect(scrollTo).toHaveBeenCalledWith({ left: 0, behavior: 'smooth' });
     home.ngOnDestroy();
   }));

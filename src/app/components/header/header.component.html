@@ -1,23 +1,26 @@
 <header class="mh-header">
-  <section class="mh-announcement" aria-label="Store announcements">
+  <section #announcementBanner class="mh-announcement" aria-label="Store announcements" aria-roledescription="carousel">
+    <button class="mh-announcement__arrow" type="button" aria-label="Previous announcement"
+      [disabled]="announcements.length < 2" (click)="previousAnnouncement()">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    </button>
     <div class="mh-announcement__viewport">
-      <div class="mh-announcement__track" [class.is-paused]="announcementsPaused">
-        <div class="mh-announcement__group">
-          <span *ngFor="let message of announcements">{{ message }}</span>
-        </div>
-        <div class="mh-announcement__group" aria-hidden="true">
-          <span *ngFor="let message of announcements">{{ message }}</span>
-        </div>
+      <div class="mh-announcement__track" [class.is-animated]="announcementAnimating"
+        [style.transform]="'translateX(-' + announcementPosition * 100 + '%)'"
+        (transitioncancel)="$event.target === $event.currentTarget && finishAnnouncementSlide()"
+        (transitionend)="$event.target === $event.currentTarget && finishAnnouncementSlide()">
+        <p class="mh-announcement__message" *ngFor="let message of announcementSlides; let i = index"
+          [attr.aria-hidden]="i !== announcementPosition" [attr.aria-label]="'Announcement ' + (currentAnnouncementIndex + 1) + ' of ' + announcements.length">
+          {{ message }}
+        </p>
       </div>
     </div>
-    <button class="mh-announcement__toggle" type="button"
-      (click)="announcementsPaused = !announcementsPaused"
-      [attr.aria-label]="announcementsPaused ? 'Play announcements' : 'Pause announcements'"
-      [attr.aria-pressed]="announcementsPaused">
-      <svg *ngIf="!announcementsPaused" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4v8M11 4v8" fill="none" stroke="currentColor" stroke-width="2" /></svg>
-      <svg *ngIf="announcementsPaused" viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3 8 5-8 5z" fill="currentColor" /></svg>
+    <button class="mh-announcement__arrow" type="button" aria-label="Next announcement"
+      [disabled]="announcements.length < 2" (click)="nextAnnouncement()">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
   </section>
+
   <div class="mh-container mh-header__inner">
     <a data-meta-action="closeMenu" class="mh-logo" routerLink="/" (click)="closeMenu()">
       <img src="https://pub-72df2dffccc643c59aebafe55e835d7b.r2.dev/Logo/MONK_HAGEN_20260825_114655_0000_upscaled.png" alt="Monk Hagen" class="mh-logo__img" />

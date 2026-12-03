@@ -1,6 +1,7 @@
 import { NavigationStart } from '@angular/router';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { HeaderComponent } from './header.component';
+import { fakeAsync, tick } from '@angular/core/testing';
 
 describe('HeaderComponent responsive navigation', () => {
   let user$: BehaviorSubject<any>;
@@ -10,6 +11,7 @@ describe('HeaderComponent responsive navigation', () => {
   let auth: any;
   let router: any;
   let component: HeaderComponent;
+  let messages$: BehaviorSubject<string[]>;
 
   beforeEach(() => {
     document.body.classList.remove('mh-scroll-locked');
@@ -20,8 +22,9 @@ describe('HeaderComponent responsive navigation', () => {
     cart = { previewOpen$: cartOpen$.asObservable(), closePreview: jasmine.createSpy('closePreview'), count: 0 };
     auth = { user$: user$.asObservable(), isAdmin: false, logout: jasmine.createSpy('logout') };
     router = { events: routerEvents.asObservable(), navigate: jasmine.createSpy('navigate') };
+    messages$ = new BehaviorSubject(['Test announcement']);
     component = new HeaderComponent(cart, auth, router, {
-      messages$: new BehaviorSubject(['Test announcement']), get: () => of({ messages: ['Test announcement'], revision: 0 })
+      messages$, get: () => of({ messages: ['Test announcement'], revision: 0 })
     } as any);
   });
 
@@ -70,4 +73,68 @@ describe('HeaderComponent responsive navigation', () => {
     component.user$.subscribe(user => current = user).unsubscribe();
     expect(current.name).toBe('Priyanka');
   });
+
+  it('slides automatically to the next message every two seconds and stops on destroy', fakeAsync(() => {
+    spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
+    spyOnProperty(document, 'hidden', 'get').and.returnValue(false);
+    messages$.next(['First', 'Second', 'Third']);
+    tick(2000);
+    expect(component.currentAnnouncementIndex).toBe(1);
+    component.finishAnnouncementSlide();
+    tick(2000);
+    expect(component.currentAnnouncementIndex).toBe(2);
+    component.ngOnDestroy();
+    tick(10000);
+    expect(component.currentAnnouncementIndex).toBe(2);
+  }));
+
+  it('wraps previous and next through one adjacent slide without scrolling through every message', () => {
+    spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
+    messages$.next(['First', 'Second', 'Third']);
+    component.previousAnnouncement();
+    expect(component.announcementPosition).toBe(0);
+    expect(component.currentAnnouncementIndex).toBe(2);
+    component.finishAnnouncementSlide();
+    expect(component.announcementPosition).toBe(3);
+    expect(component.announcementAnimating).toBeFalse();
+    component.nextAnnouncement();
+    expect(component.currentAnnouncementIndex).toBe(0);
+    component.finishAnnouncementSlide();
+    expect(component.announcementPosition).toBe(1);
+  });
+
+  it('resets safely when admin banner messages change, including a single message', () => {
+    messages$.next(['First', 'Second']);
+    component.nextAnnouncement();
+    messages$.next(['Updated message']);
+    expect(component.currentAnnouncementIndex).toBe(0);
+    expect(component.announcements).toEqual(['Updated message']);
+    component.nextAnnouncement();
+    expect(component.currentAnnouncementIndex).toBe(0);
+  });
+
+  it('respects reduced motion while keeping manual navigation available', fakeAsync(() => {
+    spyOn(window, 'matchMedia').and.returnValue({ matches: true } as MediaQueryList);
+    messages$.next(['First', 'Second']);
+    tick(10000);
+    expect(component.currentAnnouncementIndex).toBe(0);
+    component.previousAnnouncement();
+    expect(component.currentAnnouncementIndex).toBe(1);
+    expect(component.announcementAnimating).toBeFalse();
+    component.ngOnDestroy();
+  }));
+
+  it('pauses automatic slides while the banner is hovered or focused', fakeAsync(() => {
+    spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
+    spyOnProperty(document, 'hidden', 'get').and.returnValue(false);
+    const interacting = jasmine.createSpy('matches').and.returnValue(true);
+    (component as any).announcementBanner = { nativeElement: { matches: interacting } };
+    messages$.next(['First', 'Second']);
+    tick(2000);
+    expect(component.currentAnnouncementIndex).toBe(0);
+    interacting.and.returnValue(false);
+    tick(2000);
+    expect(component.currentAnnouncementIndex).toBe(1);
+    component.ngOnDestroy();
+  }));
 });

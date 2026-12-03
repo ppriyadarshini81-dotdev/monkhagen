@@ -79,7 +79,7 @@ export class HomeComponent implements AfterViewInit, OnInit, OnDestroy {
   perks = [
     { icon: '🚚', title: 'Free Shipping', text: 'Free Shipping \n on any orders all across India. ' },
     { icon: '↩️', title: 'Easy Returns', text: '\nEasy returns within 7 days of delivery.' },
-    { icon: '🧵', title: '230 GSM Heavyweight Fabric', text: 'Premium 230 GSM fabric crafted for lasting comfort.' },
+    { icon: '🧵', title: 'Heavyweight Fabric', text: 'Crafted from premium 230 GSM heavyweight fabric, offering superior durability, a substantial feel, and lasting comfort.' },
     { icon: '🔒', title: 'Secure Checkout', text: 'Secure Checkout \nSafe and encrypted online payments.' }
   ];
 
@@ -96,6 +96,21 @@ export class HomeComponent implements AfterViewInit, OnInit, OnDestroy {
     },
     {
       quote: 'I’ve spent months imagining, refining and building this. Now it’s almost yours.',
+      name: '',
+      role: ''
+    },
+    {
+      quote: 'Excellent fabric quality with a premium feel. Truly worth every penny!',
+      name: '',
+      role: ''
+    },
+    {
+      quote: 'Loved the fabric thickness and overall quality. Highly recommended!',
+      name: '',
+      role: ''
+    },
+    {
+      quote: 'The 230 GSM heavyweight fabric feels durable, comfortable, and luxurious.',
       name: '',
       role: ''
     }
