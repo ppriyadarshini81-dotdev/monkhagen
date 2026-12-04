@@ -2,6 +2,17 @@
 
 The Angular application calls Monk Hagen's authenticated `/api/shipping` endpoints. Only the backend contacts Shiprocket. There is no public Shiprocket login endpoint, and Shiprocket credentials/tokens are never included in API responses or stored in PostgreSQL.
 
+Delivery email is optional in checkout and the address book. Blank values are saved as
+`NULL`; malformed supplied emails are rejected. Forward shipments, return pickups and
+replacement/rejected-item shipments use the order's saved delivery email when present,
+or `officialmail.monkhagen@gmail.com` in the Shiprocket payload when it is absent.
+The fallback is never saved as the customer's email or used as a customer notification
+recipient. Customer order, shipping, return and refund emails are skipped when the
+order's delivery email is blank, even if the account has an email. Admin operational
+emails and order-confirmation SMS continue. Customers can follow updates in My Orders
+and Returns. Existing orders keep their immutable delivery contact; no schema migration
+or historical record update is needed for this change.
+
 ## Configuration
 
 Set these backend environment variables locally. Variable names only are listed here; do not add credentials to Angular or commit `.env`.

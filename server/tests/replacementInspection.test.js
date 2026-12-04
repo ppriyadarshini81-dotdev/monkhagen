@@ -19,7 +19,7 @@ const decisions = (first = 'approved', second = 'rejected') => ({ items: [
 ] });
 
 // Transaction-aware fixture: rollbacks must undo every product decision and stock change.
-function fixture({ status = 'received', stock = 5, provider, finalizeFailure = false, requestType = 'replacement', amounts = [1499, 499], paymentMethod = 'razorpay' } = {}) {
+function fixture({ status = 'received', stock = 5, provider, finalizeFailure = false, requestType = 'replacement', amounts = [1499, 499], paymentMethod = 'razorpay', deliveryEmail = 'delivery@example.test' } = {}) {
   let state = { request: { id: RETURN, order_id: ORDER, return_number: 'R-123', request_type: requestType, status,
     payment_method: paymentMethod, razorpay_payment_id: 'pay_original', refund_amount: '0.00',
     pending_operation: null, refund_status: 'not_applicable' }, stock, originalStock: 1,
@@ -98,7 +98,7 @@ function fixture({ status = 'received', stock = 5, provider, finalizeFailure = f
       return_item_id: item.id, return_number: 'R-123', product_id: PRODUCT, product_name: 'Original tee',
       outbound_order_id: state.outboundOrder?.id,
       sku: 'TEE-M-BLACK', replacement_sku: 'TEE-L-BLACK', size: 'M', replacement_size: 'L', quantity: 1, unit_price: '100.00',
-      full_name: 'Buyer Name', customer_email: 'buyer@example.com', phone: '9876543210',
+      full_name: 'Buyer Name', email: deliveryEmail, customer_email: 'buyer@example.com', phone: '9876543210',
       address_line1: 'Customer Home', city: 'Mumbai', state: 'Maharashtra', postal_code: '400001' })));
     if (sql.startsWith('SELECT rr.*, o.order_number')) return rows([{ ...state.request, items: state.items.map(item => ({
       id: item.id, inspectionStatus: item.inspection_status, inspectionReason: item.inspection_reason })) }]);
@@ -126,6 +126,7 @@ test('mixed inspection submits one warehouse-to-customer order, replaces approve
   assert.equal(f.calls.length, 1);
   assert.equal(f.calls[0].pickup_location, 'work');
   assert.equal(f.calls[0].billing_address, 'Customer Home');
+  assert.equal(f.calls[0].billing_email, 'delivery@example.test');
   assert.equal(f.calls[0].payment_method, 'Prepaid');
   assert.equal(f.calls[0].weight, 0.57);
   assert.equal(f.calls[0].length, 29.21);
@@ -145,6 +146,16 @@ test('mixed inspection submits one warehouse-to-customer order, replaces approve
   await submitReplacementInspection(RETURN, decisions(), 'admin', f);
   assert.equal(f.calls.length, 1, 'repeated submission must not create another order');
   assert.equal(f.state.stock, 4);
+});
+
+test('replacement and rejected-item shipping use the Shiprocket-only email fallback for a blank delivery email', async () => {
+  for (const deliveryEmail of [null, '', '   ']) {
+    const f = fixture({ deliveryEmail });
+    await submitReplacementInspection(RETURN, decisions(), 'admin', f);
+    assert.equal(f.calls[0].billing_email, 'officialmail.monkhagen@gmail.com');
+    assert.equal(f.state.stock, 4);
+    assert.equal(f.calls.length, 1);
+  }
 });
 
 test('all approved products replace their sizes in one outbound order', async () => {

@@ -9,10 +9,11 @@ const inventory = require('../services/inventoryService');
 const transactionalEmail = require('../services/transactionalEmailService');
 process.env.RAZORPAY_KEY_SECRET = crypto.randomBytes(32).toString('hex');
 process.env.RAZORPAY_WEBHOOK_SECRET = crypto.randomBytes(32).toString('hex');
-let remoteCreates, providerPayment, remoteCreateError;
+let remoteCreates, providerPayment, remoteCreateError, fetchOrder, fetchPayments;
 const remoteAmounts=[];
 gateway.getRazorpay = () => ({ keyId: 'test-key', razorpay: {
-  orders: { create: async input => {if(remoteCreateError)throw remoteCreateError;remoteAmounts.push(input.amount);return { id: `order_mock_${++remoteCreates}` };} },
+  orders: { create: async input => {if(remoteCreateError)throw remoteCreateError;remoteAmounts.push(input.amount);return { id: `order_mock_${++remoteCreates}` };},
+    fetch: async id => fetchOrder(id), fetchPayments: async id => fetchPayments(id) },
   payments: { fetch: async () => providerPayment }
 } });
 mail.sendOrderConfirmation = async () => false;
@@ -33,10 +34,13 @@ const attempt = () => ({ addressId: ADDRESS, checkoutToken: crypto.randomUUID() 
 // Transaction/row-lock double with rollback/savepoint snapshots. All gateway,
 // shipping, mail and SQL I/O is replaced; no production business data is written.
 function setup({ stock = 3, quantity = 1, priorOrders = [], returnRequest = null } = {}) {
-  let state = { stock, quantity, orders: structuredClone(priorOrders), items: [], refunds: new Map(), events: new Set(),
+  let state = { stock, quantity, unitPrice: '100.00', addresses: [], orders: structuredClone(priorOrders), items: [], refunds: new Map(), events: new Set(),
     converted: new Set(), shipments: new Set(), returnRequest: returnRequest ? structuredClone(returnRequest) : null };
   const statements = [], kicks = [];
   remoteCreates = 0;
+  fetchOrder = async id => ({ id, status: 'created', amount: Math.round(Number(state.orders.find(row => row.razorpay_order_id === id).total_amount) * 100),
+    amount_paid: 0, currency: 'INR' });
+  fetchPayments = async () => ({ count: 0, items: [] });
   let queue = Promise.resolve();
   pool.connect = async () => {
     let snapshot, savepoint, unlock, customer;
@@ -60,7 +64,7 @@ function setup({ stock = 3, quantity = 1, priorOrders = [], returnRequest = null
       if (sql.startsWith('SELECT ci.product_id')) return { rows: [{ product_id: PRODUCT, variant_id: VARIANT,
         product_name: 'Test product', quantity: state.quantity, product_active: true, variant_active: true,
         category_active: true, inventory_id: INVENTORY, inventory_configured: true, size_active: true,
-        stock: state.stock, unit_price: '100.00', size: 'M', color: 'Black' }] };
+        stock: state.stock, unit_price: state.unitPrice, size: 'M', color: 'Black' }] };
       if (sql.startsWith('SELECT EXISTS')) return { rows: [{ has_order: state.orders.some(row =>
         row.user_id === params[0] && (row.payment_method === 'cod' ||
           ['paid','refunded','partially_refunded'].includes(row.payment_status))) }] };
@@ -71,6 +75,9 @@ function setup({ stock = 3, quantity = 1, priorOrders = [], returnRequest = null
           ['pending','failed'].includes(row.payment_status) && new Date(row.inventory_reservation_expires_at).getTime() <= Date.now());
         else if (sql.includes('checkout_token = $1')) records = records.filter(row => row.checkout_token === params[0] && row.user_id === params[1]);
         else if (sql.includes('checkout_token = $2')) records = records.filter(row => row.checkout_token === params[1] && row.user_id === params[0] && row.payment_method === 'cod');
+        else if (sql.includes('cart_id = $1')) records = records.filter(row => row.cart_id === params[0] && row.user_id === params[1] &&
+          row.payment_method === 'razorpay' && ['pending','failed'].includes(row.payment_status) && row.inventory_reserved_at &&
+          !['cancelled','returned'].includes(row.order_status));
         else if (sql.includes('razorpay_payment_id = $1')) records = records.filter(row => row.razorpay_payment_id === params[0]);
         else if (sql.includes('razorpay_order_id = $1')) records = records.filter(row => row.razorpay_order_id === params[0] && (!sql.includes("payment_status = 'pending'") || row.payment_status === 'pending'));
         return { rows: records.map(row => ({ ...row })) };
@@ -101,16 +108,28 @@ function setup({ stock = 3, quantity = 1, priorOrders = [], returnRequest = null
         state.items.push({ order_id: params[0], product_id: params[1], variant_id: params[2], product_name: params[3],
           quantity: params[7], unit_price: params[8], total_price: params[9] });
       }
+      if (sql.startsWith('INSERT INTO order_addresses')) state.addresses.push({ order_id: params[0], full_name: params[1], phone: params[2],
+        email: params[3], address_line1: params[4], address_line2: params[5], landmark: params[6], city: params[7], state: params[8], postal_code: params[9], country: params[10] });
       if (sql.startsWith('SELECT psd.id AS inventory_id')) return { rows: state.items.some(row => row.order_id === params[0])
         ? [{ inventory_id: INVENTORY, product_id: PRODUCT, size_id: SIZE, size: 'M',
           quantity: state.items.filter(row => row.order_id === params[0]).reduce((sum, row) => sum + row.quantity, 0) }]
         : [] };
       if (sql.startsWith('SELECT variant_id')) return { rows: state.items.filter(row => row.order_id === params[0]) };
       if (sql.startsWith('SELECT * FROM order_items')) return { rows: state.items.filter(row => row.order_id === params[0]) };
-      if (sql.startsWith('SELECT * FROM order_addresses')) return { rows: [] };
+      if (sql.startsWith('SELECT * FROM order_addresses')) return { rows: state.addresses.filter(row => row.order_id === params[0]) };
+      if (sql.startsWith('DELETE FROM cart_items ci')) {
+        const paidQuantity = state.items.filter(row => row.order_id === params[0]).reduce((sum, row) => sum + row.quantity, 0);
+        if (state.quantity <= paidQuantity) state.quantity = 0;
+      }
+      if (sql.startsWith('UPDATE cart_items ci')) {
+        const paidQuantity = state.items.filter(row => row.order_id === params[0]).reduce((sum, row) => sum + row.quantity, 0);
+        if (state.quantity > paidQuantity) state.quantity -= paidQuantity;
+      }
       if (sql.startsWith('UPDATE orders')) {
         if (sql.includes('SET razorpay_order_id')) state.orders.find(row => row.id === params[1]).razorpay_order_id = params[0];
         else if (sql.includes('inventory_released_at = NOW()')) state.orders.find(row => row.id === params[0]).inventory_released_at = new Date();
+        else if (sql.includes("fulfillment_hold_reason = 'CHECKOUT_REPLACED'")) Object.assign(state.orders.find(row => row.id === params[0]),
+          { order_status: 'cancelled', fulfillment_hold_reason: 'CHECKOUT_REPLACED' });
         else if (sql.includes('SET razorpay_payment_id')) {
           const row = state.orders.find(row => row.id === params[2]);
           Object.assign(row, { razorpay_payment_id: params[0], payment_status: 'paid', paid_at: new Date(),
@@ -208,12 +227,160 @@ test('concurrent customers cannot buy the last stock twice or create an unbacked
   assert.equal(fixture.state.stock, 0);
   assert.equal(remoteCreates, 1);
 });
-test('same cart cannot reserve multiple prepaid orders using different tokens', async () => {
+test('same cart resumes its reserved checkout after a reload even when it owns the final unit', async () => {
+  const fixture = setup({ stock: 1 });
+  const first = await payments.createPaymentOrder(USER, attempt());
+  const second = await payments.createPaymentOrder(USER, attempt());
+  assert.equal(second.localOrderId, first.localOrderId);
+  assert.equal(fixture.state.stock, 0);
+  assert.equal(remoteCreates, 1);
+});
+
+test('changed cart replaces an unpaid checkout, releases old stock once, and charges the new total', async () => {
+  const fixture = setup();
+  const input = attempt();
+  const first = await payments.createPaymentOrder(USER, input);
+  fixture.state.quantity = 2;
+  const second = await payments.createPaymentOrder(USER, input);
+  assert.notEqual(second.localOrderId, first.localOrderId);
+  assert.equal(second.amount, 18000);
+  assert.equal(fixture.state.orders[0].order_status, 'cancelled');
+  assert.ok(fixture.state.orders[0].inventory_released_at);
+  assert.equal(fixture.state.stock, 1);
+  assert.equal((await payments.createPaymentOrder(USER, input)).localOrderId, second.localOrderId);
+  assert.equal(remoteCreates, 2);
+  assert.equal(fixture.state.stock, 1);
+});
+
+test('changed prices and delivery details invalidate an earlier payment snapshot', async () => {
+  const fixture = setup();
+  const first = await payments.createPaymentOrder(USER, attempt());
+  fixture.state.unitPrice = '120.00';
+  const second = await payments.createPaymentOrder(USER, attempt());
+  assert.notEqual(first.localOrderId, second.localOrderId);
+  assert.equal(second.amount, 10800);
+  fixture.state.addresses.at(-1).address_line1 = 'An old delivery address';
+  const third = await payments.createPaymentOrder(USER, attempt());
+  assert.notEqual(second.localOrderId, third.localOrderId);
+  assert.equal(fixture.state.stock, 2);
+});
+
+test('changed cart cannot replace a captured, authorized, or unverified payment', async () => {
   const fixture = setup();
   await payments.createPaymentOrder(USER, attempt());
-  await assert.rejects(payments.createPaymentOrder(USER, attempt()), /already pending/);
+  fixture.state.quantity = 2;
+  const normalFetch = fetchOrder;
+  fetchOrder = async id => ({ ...await normalFetch(id), status: 'paid', amount_paid: 9000 });
+  await assert.rejects(payments.createPaymentOrder(USER, attempt()), /processing/);
+  fetchOrder = normalFetch;
+  fetchPayments = async () => ({ count: 1, items: [{ status: 'authorized' }] });
+  await assert.rejects(payments.createPaymentOrder(USER, attempt()), /processing/);
+  fetchPayments = async () => { throw new Error('Provider is offline'); };
+  await assert.rejects(payments.createPaymentOrder(USER, attempt()), /Could not check/);
+  assert.equal(fixture.state.orders.length, 1);
   assert.equal(fixture.state.stock, 2);
+  assert.equal(fixture.state.orders[0].inventory_released_at, undefined);
+});
+
+test('checkout recovers a captured payment after a missed callback and expired reservation without charging the updated cart', async () => {
+  const fixture = setup();
+  await payments.createPaymentOrder(USER, attempt());
+  const order = fixture.state.orders[0];
+  order.inventory_reservation_expires_at = new Date(Date.now() - 1000);
+  fixture.state.quantity = 2;
+  const normalFetch = fetchOrder;
+  fetchOrder = async id => ({ ...await normalFetch(id), status: 'paid', amount_paid: 9000 });
+  fetchPayments = async id => ({ count: 2, items: [{ status: 'failed' },
+    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9000, currency: 'INR', amount_refunded: 0 }] });
+  const recovered = await payments.createPaymentOrder(USER, attempt());
+  assert.equal(recovered.recoveredPayment.paymentStatus, 'paid');
+  assert.equal(recovered.recoveredPayment.orderStatus, 'confirmed');
+  assert.equal(recovered.localOrderId, order.id);
+  assert.equal(fixture.state.orders[0].razorpay_payment_id, 'pay_recovered');
+  assert.equal(fixture.state.orders.length, 1);
   assert.equal(remoteCreates, 1);
+  assert.equal(fixture.state.stock, 2);
+  assert.equal(fixture.state.quantity, 1);
+  assert.equal(fixture.state.converted.size, 0);
+  assert.equal(fixture.state.shipments.size, 1);
+});
+
+test('captured checkout recovery records payment even when the updated bag has no available stock', async () => {
+  const fixture = setup({ stock: 1 });
+  await payments.createPaymentOrder(USER, attempt());
+  fixture.state.orders[0].inventory_released_at = new Date();
+  fixture.state.quantity = 2;
+  fetchPayments = async id => ({ count: 1, items: [
+    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9000, currency: 'INR' }] });
+  const recovered = await payments.createPaymentOrder(USER, attempt());
+  assert.equal(recovered.recoveredPayment.paymentStatus, 'paid');
+  assert.equal(recovered.recoveredPayment.fulfillmentHoldReason, 'ORDER_INVENTORY_REVIEW_REQUIRED');
+  assert.equal(fixture.state.converted.size, 0);
+  assert.equal(fixture.state.shipments.size, 0);
+  assert.equal(remoteCreates, 1);
+});
+
+test('recovery cart SQL removes paid quantities while preserving additions and other carts', async () => {
+  const fixture = setup();
+  await payments.createPaymentOrder(USER, attempt());
+  fetchPayments = async id => ({ count: 1, items: [
+    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9000, currency: 'INR' }] });
+  await payments.createPaymentOrder(USER, attempt());
+  const queries = fixture.statements.filter(({ sql }) => /^(DELETE FROM|UPDATE) cart_items ci/.test(sql));
+  assert.equal(queries.length, 2);
+  const { PGlite } = require('@electric-sql/pglite');
+  const db = new PGlite();
+  try {
+    await db.exec(`CREATE TABLE order_items (order_id TEXT, variant_id TEXT, quantity INTEGER);
+      CREATE TABLE cart_items (cart_id TEXT, variant_id TEXT, quantity INTEGER CHECK (quantity > 0));`);
+    const [orderId, cartId] = queries[0].params;
+    await db.query(`INSERT INTO order_items VALUES ($1,'same',1),($1,'paid-only',1)`, [orderId]);
+    await db.query(`INSERT INTO cart_items VALUES ($1,'same',3),($1,'paid-only',1),($1,'new',2),('other','same',5)`, [cartId]);
+    for (const { sql, params } of queries) await db.query(sql, params);
+    const { rows } = await db.query('SELECT cart_id, variant_id, quantity FROM cart_items ORDER BY cart_id, variant_id');
+    assert.deepEqual(rows, [{ cart_id: cartId, variant_id: 'new', quantity: 2 },
+      { cart_id: cartId, variant_id: 'same', quantity: 2 }, { cart_id: 'other', variant_id: 'same', quantity: 5 }]);
+  } finally { await db.close(); }
+});
+
+test('capture recovery rejects incorrect payment order, amount, currency, and refunded payments', async () => {
+  const fixture = setup();
+  await payments.createPaymentOrder(USER, attempt());
+  for (const invalid of [{ order_id: 'another_order' }, { amount: 1 }, { currency: 'USD' }, { amount_refunded: 9000 }]) {
+    fetchPayments = async id => ({ count: 1, items: [
+      { id: 'pay_invalid', order_id: id, status: 'captured', amount: 9000, currency: 'INR', ...invalid }] });
+    await assert.rejects(payments.createPaymentOrder(USER, attempt()), /processing/);
+    assert.equal(fixture.state.orders[0].payment_status, 'pending');
+    assert.equal(fixture.state.shipments.size, 0);
+  }
+  assert.equal(remoteCreates, 1);
+});
+
+test('failed gateway payments can be replaced and a late old capture cannot ship or convert the new cart', async () => {
+  const fixture = setup();
+  await payments.createPaymentOrder(USER, attempt());
+  const oldOrder = fixture.state.orders[0];
+  fixture.state.quantity = 2;
+  fetchPayments = async () => ({ count: 1, items: [{ status: 'failed' }] });
+  await payments.createPaymentOrder(USER, attempt());
+  const result = await payments.verifyPayment(USER, captured(oldOrder));
+  assert.equal(result.paymentStatus, 'paid');
+  assert.equal(result.fulfillmentHoldReason, 'ORDER_CANCELLED_CAPTURE_REVIEW');
+  assert.equal(fixture.state.shipments.size, 0);
+  assert.equal(fixture.state.converted.size, 0);
+  assert.equal(fixture.state.stock, 1);
+});
+
+test('gateway failure creating a replacement rolls back cancellation and stock release together', async () => {
+  const fixture = setup();
+  await payments.createPaymentOrder(USER, attempt());
+  fixture.state.quantity = 2;
+  remoteCreateError = { statusCode: 429 };
+  await assert.rejects(payments.createPaymentOrder(USER, attempt()), /busy/);
+  assert.equal(fixture.state.orders.length, 1);
+  assert.equal(fixture.state.orders[0].order_status, 'placed');
+  assert.equal(fixture.state.orders[0].inventory_released_at, undefined);
+  assert.equal(fixture.state.stock, 2);
 });
 test('capture consumes a reservation without a second deduction; duplicate verification cannot repeat processing', async () => {
   const fixture = setup({ stock: 1 });
@@ -232,7 +399,7 @@ test('COD rejects an out-of-stock cart without creating an order or Razorpay ord
   assert.equal(fixture.state.shipments.size, 0);
   assert.equal(remoteCreates, 0);
 });
-test('expired and failed reservations restore stock once, and expired attempts cannot be reused', async () => {
+test('expired and failed reservations restore stock once and retry with fresh payment orders', async () => {
   const fixture = setup({ stock: 2 });
   const input = attempt();
   await payments.createPaymentOrder(USER, input);
@@ -243,13 +410,16 @@ test('expired and failed reservations restore stock once, and expired attempts c
   await inventory.releaseExpiredReservations(client);
   await client.query('COMMIT');
   assert.equal(fixture.state.stock, 2);
-  await assert.rejects(payments.createPaymentOrder(USER, input), /unavailable/);
-  await payments.createPaymentOrder(USER, attempt());
+  await payments.createPaymentOrder(USER, input);
+  assert.equal(remoteCreates, 2);
   const pending = fixture.state.orders.at(-1);
   const failed = event('payment.failed', { payment: { entity: { order_id: pending.razorpay_order_id, status: 'failed' } } });
   await payments.processWebhook(...failed);
   await payments.processWebhook(...failed);
   assert.equal(fixture.state.stock, 2);
+  await payments.createPaymentOrder(USER, input);
+  assert.equal(remoteCreates, 3);
+  assert.equal(fixture.state.stock, 1);
 });
 test('late captured payment with no remaining stock stays paid with a fulfillment hold instead of financial rollback', async () => {
   const fixture = setup({ stock: 1 });

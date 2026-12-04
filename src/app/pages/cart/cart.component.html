@@ -3,7 +3,7 @@
   <div class="mh-cart__success" *ngIf="orderId; else cartView">
     <div class="mh-cart__check">✓</div>
     <h1>Order Placed!</h1>
-    <p>Your order <strong>#{{ orderId }}</strong> has been received. We'll email you the tracking details shortly.</p>
+    <p>Your order <strong>#{{ orderId }}</strong> has been received. View your order and delivery updates in My Orders.</p>
     <div class="mh-cart__success-cta">
       <a class="mh-btn mh-btn--gold" routerLink="/account/orders">View Orders</a>
       <a class="mh-btn mh-btn--ghost" routerLink="/products">Keep Shopping</a>
@@ -157,9 +157,9 @@
             <input #phoneControl="ngModel" class="mh-input" [class.mh-input--invalid]="(phoneControl.touched || addressAttempted) && addressFieldError('phone')" name="phone" autocomplete="tel-national" inputmode="tel" [(ngModel)]="shipping.phone" required pattern="[6-9][0-9]{9}" maxlength="10" />
             <small class="mh-field-error" *ngIf="(phoneControl.touched || addressAttempted) && addressFieldError('phone')">{{ addressFieldError('phone') }}</small>
           </label>
-          <label class="mh-address-field">Email address *
-            <input #emailControl="ngModel" class="mh-input" [class.mh-input--invalid]="(emailControl.touched || addressAttempted) && addressFieldError('email')" name="email" autocomplete="email" type="email" [(ngModel)]="shipping.email" required maxlength="254" />
-            <small class="mh-cart__hint">Used solely for sending delivery updates.</small>
+          <label class="mh-address-field">Email address (optional)
+            <input #emailControl="ngModel" class="mh-input" [class.mh-input--invalid]="(emailControl.touched || addressAttempted) && addressFieldError('email')" name="email" autocomplete="email" type="email" [(ngModel)]="shipping.email" maxlength="254" />
+            <small class="mh-cart__hint">Leave blank to skip email updates. You can follow your order in My Orders.</small>
             <small class="mh-field-error" *ngIf="(emailControl.touched || addressAttempted) && addressFieldError('email')">{{ addressFieldError('email') }}</small>
           </label>
         </div>

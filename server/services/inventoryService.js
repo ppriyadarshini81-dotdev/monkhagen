@@ -8,7 +8,7 @@ function paise(value) {
   return result;
 }
 
-async function checkoutSnapshot(client, userId, addressId) {
+async function checkoutSnapshot(client, userId, addressId, { reservedItems = [] } = {}) {
   if (!UUID.test(addressId || '')) throw error(400, 'Select a valid saved shipping address.');
   const carts = await client.query("SELECT id FROM carts WHERE user_id = $1 AND status = 'active' FOR UPDATE", [userId]);
   const cart = carts.rows[0];
@@ -41,7 +41,10 @@ async function checkoutSnapshot(client, userId, addressId) {
     if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) throw error(400, 'Invalid item quantity.');
     if (!item.product_active || !item.variant_active || !item.category_active || !item.size_active) throw error(409, `${item.product_name} (${item.size}) is no longer available.`);
     if (!item.inventory_id || !item.inventory_configured) throw error(409, `${item.product_name} (${item.size}) inventory is being updated. Please try another size.`);
-    if (item.stock < item.quantity) throw error(409, `${item.product_name} (${item.size}) has only ${item.stock} item(s) in stock.`);
+    // A resumed checkout already owns these units; they are absent from available stock.
+    const reserved = reservedItems.filter(row => row.inventory_id === item.inventory_id)
+      .reduce((sum, row) => sum + Number(row.quantity), 0);
+    if (Number(item.stock) + reserved < item.quantity) throw error(409, `${item.product_name} (${item.size}) has only ${Number(item.stock) + reserved} item(s) in stock.`);
     amount += paise(item.unit_price) * item.quantity;
   }
   if (!Number.isSafeInteger(amount) || amount < 100 || amount > 100000000) throw error(400, 'Cart total is outside the supported range.');
@@ -96,7 +99,7 @@ async function snapshotItems(client, orderId, items) {
 async function snapshotAddress(client, orderId, address) {
   await client.query(`INSERT INTO order_addresses
     (order_id, full_name, phone, email, address_line1, address_line2, landmark, city, state, postal_code, country)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [orderId, address.full_name, address.phone, address.email,
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [orderId, address.full_name, address.phone, address.email?.trim().toLowerCase() || null,
     address.address_line1, address.address_line2, address.landmark, address.city,
     address.state, address.postal_code, address.country]);
 }

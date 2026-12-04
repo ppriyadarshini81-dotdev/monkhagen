@@ -173,8 +173,9 @@ export class CartComponent implements OnInit, AfterViewInit {
     }
     if (this.selectedAddressId) {
       const selected = this.addresses.find((address) => address.id === this.selectedAddressId);
-      if (!selected?.email || !/^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$/.test(selected.email.trim())) {
-        this.checkoutError = 'This saved address needs an email address for shipment tracking. Edit this address to continue.';
+      if (!selected) { this.checkoutError = 'Select a valid delivery address.'; return; }
+      if (selected.email?.trim() && !/^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$/.test(selected.email.trim())) {
+        this.checkoutError = 'This saved address has an invalid email. Edit it to correct the email or leave it blank.';
         return;
       }
       if (this.pincodeLoading || this.verifiedPincode !== selected.postalCode) {
@@ -253,7 +254,7 @@ export class CartComponent implements OnInit, AfterViewInit {
       state: address.state,
       zip: address.postalCode,
       phone: address.phone,
-      email: address.email || this.auth.currentUser?.email || ''
+      email: address.email || ''
     };
     this.verifySavedAddressPincode(address);
   }
@@ -279,7 +280,7 @@ export class CartComponent implements OnInit, AfterViewInit {
     this.shipping = {
       name: address.fullName, address: address.addressLine1, addressLine2: address.addressLine2 || '',
       landmark: address.landmark || '', city: address.city, state: address.state, zip: address.postalCode,
-      phone: address.phone, email: address.email || this.auth.currentUser?.email || ''
+      phone: address.phone, email: address.email || ''
     };
     this.pincodeChanged(address.postalCode);
   }
@@ -380,6 +381,7 @@ export class CartComponent implements OnInit, AfterViewInit {
       email: this.shipping.email
     };
     const value = values[field]?.trim() || '';
+    if (field === 'email' && !value) return '';
     if (!value) {
       const labels: Record<string, string> = {
         name: 'Full name', address: 'Delivery address', city: 'City', state: 'State',
@@ -435,8 +437,19 @@ export class CartComponent implements OnInit, AfterViewInit {
 
   private startPayment(addressId: string): void {
     this.payments.createOrder(addressId, this.checkoutToken).subscribe({
-      next: (order) => this.openRazorpay(order),
+      next: (order) => {
+        if (order.recoveredPayment) {
+          this.addressDialog.nativeElement.close();
+          this.placing = false;
+          this.checkoutToken = '';
+          this.cart.load().subscribe({ error: () => {} });
+          void this.router.navigate(['/account/orders']);
+          return;
+        }
+        void this.openRazorpay(order);
+      },
       error: (err) => {
+        this.checkoutToken = this.newCheckoutToken();
         this.meta?.custom('PaymentFailed', { stage: 'preparation' });
         this.fail(err?.error?.message || 'Could not prepare the payment.');
       }
@@ -469,6 +482,10 @@ export class CartComponent implements OnInit, AfterViewInit {
   private verifyPayment(order: PaymentOrder, result: RazorpaySuccess, purchasedItems: CartItem[]): void {
     this.payments.verify(order.localOrderId, result).subscribe({
       next: (verified) => {
+        if (verified.fulfillmentHoldReason) {
+          this.fail(`Payment for ${verified.orderNumber} was received and needs review. Your cart has been kept. Check My Orders before paying again.`);
+          return;
+        }
         this.meta?.purchase(order, verified, purchasedItems);
         this.orderId = verified.orderNumber;
         this.cart.reset();
@@ -487,7 +504,7 @@ export class CartComponent implements OnInit, AfterViewInit {
     return {
       fullName: this.shipping.name.trim(),
       phone: this.shipping.phone.trim(),
-      email: this.shipping.email.trim().toLowerCase(),
+      email: this.shipping.email.trim().toLowerCase() || null,
       addressLine1: this.shipping.address.trim(),
       addressLine2: this.shipping.addressLine2.trim(),
       landmark: this.shipping.landmark.trim(),

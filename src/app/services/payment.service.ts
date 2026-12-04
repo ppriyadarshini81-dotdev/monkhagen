@@ -9,6 +9,7 @@ export interface PaymentOrder {
   currency: 'INR';
   localOrderId: string;
   orderNumber: string;
+  recoveredPayment?: VerifiedPayment;
 }
 
 export interface RazorpaySuccess {
@@ -22,6 +23,7 @@ export interface VerifiedPayment {
   orderNumber: string;
   paymentStatus: 'paid';
   orderStatus: string;
+  fulfillmentHoldReason?: string | null;
 }
 
 interface RazorpayCheckout {

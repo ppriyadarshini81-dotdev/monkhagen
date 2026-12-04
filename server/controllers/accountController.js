@@ -89,8 +89,8 @@ exports.addAddress = asyncHandler(async (req, res) => {
   const validationError = await addressValidationError(req.body, { validateLocation: true });
   if (validationError) return res.status(400).json({ message: validationError });
   const { fullName, phone, email, addressLine1, addressLine2, landmark, city, state, postalCode, country = 'India', addressType = 'Home' } = req.body;
-  if (!fullName || !phone || !email || !addressLine1 || !city || !state || !postalCode) {
-    return res.status(400).json({ message: 'fullName, phone, email, addressLine1, city, state and postalCode are required.' });
+  if (!fullName || !phone || !addressLine1 || !city || !state || !postalCode) {
+    return res.status(400).json({ message: 'fullName, phone, addressLine1, city, state and postalCode are required.' });
   }
   const location = await resolveIndiaLocation(state, city);
   await assertPincodeMatchesLocation({ postalCode, city: location.city, state: location.state });
@@ -108,7 +108,7 @@ exports.addAddress = asyncHandler(async (req, res) => {
     const { rows } = await client.query(
       `INSERT INTO customer_addresses (user_id, full_name, phone, email, address_line1, address_line2, landmark, city, state, postal_code, country, address_type, is_default)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-      [req.user.id, fullName, phone, email.trim().toLowerCase(), addressLine1, addressLine2 || null, landmark || null,
+      [req.user.id, fullName, phone, email?.trim().toLowerCase() || null, addressLine1, addressLine2 || null, landmark || null,
         location.city, location.state, postalCode, 'India', addressType, makeDefault]
     );
     await client.query('COMMIT');
@@ -141,7 +141,7 @@ exports.updateAddress = asyncHandler(async (req, res) => {
      SET full_name=$1, phone=$2, email=$3, address_line1=$4, address_line2=$5, landmark=$6,
          city=$7, state=$8, postal_code=$9, country=$10, address_type=$11, updated_at=NOW()
      WHERE id=$12 AND user_id=$13 RETURNING *`,
-    [fullName, phone, email.trim().toLowerCase(), addressLine1, addressLine2 || null, landmark || null,
+    [fullName, phone, email?.trim().toLowerCase() || null, addressLine1, addressLine2 || null, landmark || null,
       location?.city || city.trim(), location?.state || state.trim(), postalCode, 'India', addressType, id, req.user.id]
   );
   res.json(fmtAddr(rows[0]));

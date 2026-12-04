@@ -83,6 +83,58 @@ function verifyWebhookSignature(rawBody, signature) {
   return safeEqualHex(expected, signature);
 }
 
+async function matchesCheckout(client, order, { address, items }) {
+  const savedItems = await client.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY variant_id', [order.id]);
+  const savedAddress = await client.query('SELECT * FROM order_addresses WHERE order_id = $1', [order.id]);
+  const itemKey = rows => rows.map(row => `${row.product_id}:${row.variant_id}:${row.quantity}:${toPaise(row.unit_price)}`).sort();
+  if (JSON.stringify(itemKey(items)) !== JSON.stringify(itemKey(savedItems.rows))) return false;
+  const fields = ['full_name', 'phone', 'email', 'address_line1', 'address_line2', 'landmark', 'city', 'state', 'postal_code', 'country'];
+  const normalize = (row, field) => field === 'email' ? (row[field] || '').trim().toLowerCase() : (row[field] || '');
+  return Boolean(savedAddress.rows[0]) && fields.every(field => normalize(address, field) === normalize(savedAddress.rows[0], field));
+}
+
+async function checkoutPayment(razorpay, order) {
+  // A failed browser callback does not prove that the gateway failed to collect money.
+  let remote, payments;
+  try {
+    remote = await razorpay.orders.fetch(order.razorpay_order_id);
+    payments = await razorpay.orders.fetchPayments(order.razorpay_order_id);
+  } catch {
+    throw httpError(503, 'Could not check your earlier payment. Please retry shortly.');
+  }
+  if (remote?.id !== order.razorpay_order_id || !['created', 'attempted', 'paid'].includes(remote.status) ||
+      Number(remote.amount) !== toPaise(order.total_amount) || remote.currency !== CURRENCY ||
+      !Array.isArray(payments?.items) || Number(payments.count) !== payments.items.length) {
+    throw httpError(503, 'Could not confirm your earlier payment details. Please retry shortly.');
+  }
+  const captured = payments.items.filter(payment => payment.status === 'captured');
+  if (captured.length === 1 && captured[0].id && captured[0].order_id === order.razorpay_order_id &&
+      Number(captured[0].amount) === toPaise(order.total_amount) && captured[0].currency === CURRENCY &&
+      Number(captured[0].amount_refunded || 0) === 0) return captured[0];
+  if (remote.status === 'paid' || Number(remote.amount_paid) > 0 ||
+      payments.items.some(payment => payment.status !== 'failed')) {
+    throw httpError(409, 'Your earlier payment is still processing. Please wait and check My Orders before trying again.');
+  }
+  return null;
+}
+
+async function paymentCommitted(finalization, payment) {
+  const order = finalization.order;
+  await recordPaymentAttempt(order.id, payment, 'successful');
+  await notifySafely(() => analytics.recordOrderEvent(order, 'PAYMENT_SUCCESS', 'payment-success'));
+  await notifySafely(() => analytics.recordOrderEvent(order, 'ORDER_CREATED', 'order-created'));
+  if (order.payment_status === 'paid') {
+    if (!process.env.VERCEL && !order.fulfillment_hold_reason) void shipping.processPendingOrder(order.id);
+    await notifySafely(() => sendOrderConfirmation(order.id));
+    await notifySafely(() => sms.orderConfirmed(order.id));
+  }
+}
+
+function verifiedPayment(order) {
+  return { localOrderId: order.id, orderNumber: order.order_number, paymentStatus: order.payment_status,
+    orderStatus: order.order_status, fulfillmentHoldReason: order.fulfillment_hold_reason || null };
+}
+
 async function createPaymentOrder(userId, { addressId, checkoutToken }) {
   if (!UUID_RE.test(addressId || '') || !UUID_RE.test(checkoutToken || '')) {
     throw httpError(400, 'A valid saved address and checkout attempt are required.');
@@ -94,20 +146,69 @@ async function createPaymentOrder(userId, { addressId, checkoutToken }) {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`checkout:${userId}`]);
     await inventory.releaseExpiredReservations(client);
     const existing = await client.query('SELECT * FROM orders WHERE checkout_token = $1 AND user_id = $2 FOR UPDATE', [checkoutToken, userId]);
-    if (existing.rows[0]) {
-      const order = existing.rows[0];
-      if (order.payment_status !== 'pending' || !order.inventory_reserved_at || order.inventory_released_at ||
+    const previous = existing.rows[0];
+    if (previous && previous.fulfillment_hold_reason !== 'CHECKOUT_REPLACED') {
+      const order = previous;
+      if (!['pending', 'failed'].includes(order.payment_status) || !order.inventory_reserved_at ||
           order.order_status === 'cancelled' || order.fulfillment_hold_reason || !order.razorpay_order_id) {
         throw httpError(409, 'This checkout attempt is unavailable. Start a new checkout.');
       }
-      await client.query('COMMIT');
-      return { keyId, razorpayOrderId: order.razorpay_order_id, amount: toPaise(order.total_amount),
-        currency: CURRENCY, localOrderId: order.id, orderNumber: order.order_number };
     }
-    const { cart, address, items, amount } = await inventory.checkoutSnapshot(client, userId, addressId);
-    const pending = await client.query(`SELECT id FROM orders WHERE cart_id = $1 AND payment_status = 'pending'
-      AND inventory_reserved_at IS NOT NULL AND inventory_released_at IS NULL FOR UPDATE`, [cart.id]);
-    if (pending.rows.length) throw httpError(409, 'A checkout for this cart is already pending. Retry it or wait for it to expire.');
+    const carts = await client.query("SELECT id FROM carts WHERE user_id = $1 AND status = 'active' FOR UPDATE", [userId]);
+    if (!carts.rows[0]) throw httpError(400, 'Cart is empty.');
+    const pending = await client.query(`SELECT * FROM orders WHERE cart_id = $1 AND user_id = $2
+      AND payment_method = 'razorpay' AND payment_status IN ('pending','failed')
+      AND order_status NOT IN ('cancelled','returned') AND inventory_reserved_at IS NOT NULL
+      ORDER BY created_at DESC, id FOR UPDATE`, [carts.rows[0].id, userId]);
+    // Recover a missed browser callback/webhook before stock checks or another charge.
+    // The current bag may contain new products; keep it when confirming the older order.
+    for (const order of pending.rows) {
+      const payment = await checkoutPayment(razorpay, order);
+      if (payment) {
+        const finalization = await finalizePaidOrder(client, { razorpayOrderId: order.razorpay_order_id,
+          paymentId: payment.id, amount: payment.amount, currency: payment.currency, preserveCart: true });
+        if (finalization.newlyFinalized && !finalization.order.fulfillment_hold_reason) {
+          // Remove only quantities covered by the captured order; retain later additions.
+          await client.query(`DELETE FROM cart_items ci USING
+            (SELECT variant_id, SUM(quantity)::int AS quantity FROM order_items WHERE order_id = $1 GROUP BY variant_id) paid
+            WHERE ci.cart_id = $2 AND ci.variant_id = paid.variant_id AND ci.quantity <= paid.quantity`, [order.id, order.cart_id]);
+          await client.query(`UPDATE cart_items ci SET quantity = ci.quantity - paid.quantity FROM
+            (SELECT variant_id, SUM(quantity)::int AS quantity FROM order_items WHERE order_id = $1 GROUP BY variant_id) paid
+            WHERE ci.cart_id = $2 AND ci.variant_id = paid.variant_id AND ci.quantity > paid.quantity`, [order.id, order.cart_id]);
+        }
+        await client.query('COMMIT');
+        await paymentCommitted(finalization, payment);
+        return { keyId, razorpayOrderId: order.razorpay_order_id, amount: toPaise(order.total_amount),
+          currency: CURRENCY, localOrderId: order.id, orderNumber: order.order_number,
+          recoveredPayment: verifiedPayment(finalization.order) };
+      }
+    }
+    const reservedItems = [];
+    for (const order of pending.rows) {
+      if (order.inventory_released_at) continue;
+      const reserved = await client.query(`SELECT psd.id AS inventory_id, SUM(oi.quantity)::int AS quantity
+        FROM order_items oi JOIN product_variants pv ON pv.id = oi.variant_id
+        JOIN product_size_details psd ON psd.product_id = oi.product_id AND psd.size_id = pv.size_id
+        WHERE oi.order_id = $1 GROUP BY psd.id ORDER BY psd.id`, [order.id]);
+      reservedItems.push(...reserved.rows);
+    }
+    let snapshot = await inventory.checkoutSnapshot(client, userId, addressId, { reservedItems });
+    if (pending.rows.length === 1) {
+      const order = pending.rows[0];
+      if (order.payment_status === 'pending' && !order.inventory_released_at && !order.fulfillment_hold_reason && order.razorpay_order_id &&
+          await matchesCheckout(client, order, snapshot)) {
+        await client.query('COMMIT');
+        return { keyId, razorpayOrderId: order.razorpay_order_id, amount: toPaise(order.total_amount),
+          currency: CURRENCY, localOrderId: order.id, orderNumber: order.order_number };
+      }
+    }
+    for (const order of pending.rows) {
+      await inventory.releaseReservation(client, order);
+      await client.query(`UPDATE orders SET order_status = 'cancelled', fulfillment_hold_reason = 'CHECKOUT_REPLACED',
+        updated_at = NOW() WHERE id = $1`, [order.id]);
+    }
+    if (pending.rows.length) snapshot = await inventory.checkoutSnapshot(client, userId, addressId);
+    const { cart, address, items, amount } = snapshot;
     const prepaidOffer = await offers.firstPrepaidOffer(client, userId, amount);
     const discount = prepaidOffer.discountPaise;
     const payable = prepaidOffer.totalPaise;
@@ -116,7 +217,7 @@ async function createPaymentOrder(userId, { addressId, checkoutToken }) {
       (user_id, cart_id, checkout_token, order_number, subtotal, discount_amount, shipping_amount, total_amount,
        payment_method, payment_status, order_status, inventory_reserved_at, inventory_reservation_expires_at)
       VALUES ($1,$2,$3,$4,$5,$6,0,$7,'razorpay','pending','placed',NOW(),NOW() + INTERVAL '15 minutes') RETURNING id`,
-      [userId, cart.id, checkoutToken, localOrderNumber, fromPaise(amount), fromPaise(discount), fromPaise(payable)]);
+      [userId, cart.id, previous ? crypto.randomUUID() : checkoutToken, localOrderNumber, fromPaise(amount), fromPaise(discount), fromPaise(payable)]);
     const localOrderId = result.rows[0].id;
     await inventory.deduct(client, items, { orderId: localOrderId, movementType: 'ORDER_RESERVED' });
     await inventory.snapshotAddress(client, localOrderId, address);
@@ -133,7 +234,7 @@ async function createPaymentOrder(userId, { addressId, checkoutToken }) {
     throw error;
   } finally { client.release(); }
 }
-async function finalizePaidOrder(client, { razorpayOrderId, paymentId, signature = null, amount, currency }) {
+async function finalizePaidOrder(client, { razorpayOrderId, paymentId, signature = null, amount, currency, preserveCart = false }) {
   const result = await client.query(
     `SELECT * FROM orders WHERE razorpay_order_id = $1 FOR UPDATE`,
     [razorpayOrderId]
@@ -192,7 +293,7 @@ async function finalizePaidOrder(client, { razorpayOrderId, paymentId, signature
      WHERE id = $3 RETURNING *`,
     [paymentId, signature, order.id, holdReason, allocated]
   );
-  if (order.cart_id) {
+  if (order.cart_id && !holdReason && !preserveCart) {
     await client.query(
       `UPDATE carts SET status = 'converted', updated_at = NOW()
        WHERE id = $1 AND user_id = $2 AND status = 'active'`,
@@ -247,23 +348,9 @@ async function verifyPayment(userId, { localOrderId, razorpayPaymentId, razorpay
     client.release();
   }
 
-  await recordPaymentAttempt(order.id, payment, 'successful');
-  await analytics.recordOrderEvent(finalization.order, 'PAYMENT_SUCCESS', 'payment-success');
-  await analytics.recordOrderEvent(finalization.order, 'ORDER_CREATED', 'order-created');
-
-  // The queue row is committed. Shipping failures cannot roll back or fail a captured payment.
-  if (!process.env.VERCEL) {
-    if (finalization.order.payment_status === 'paid' && !finalization.order.fulfillment_hold_reason) void shipping.processPendingOrder(order.id);
-  }
-  if (finalization.order.payment_status === 'paid') await notifySafely(() => sendOrderConfirmation(order.id));
-  if (finalization.order.payment_status === 'paid') await notifySafely(() => sms.orderConfirmed(order.id));
-  return {
-    localOrderId: order.id,
-    orderNumber: finalization.order.order_number,
-    paymentStatus: finalization.order.payment_status,
-    orderStatus: finalization.order.order_status,
-    fulfillmentHoldReason: finalization.order.fulfillment_hold_reason || null
-  };
+  // Only committed captures can start fulfillment or customer notifications.
+  await paymentCommitted(finalization, payment);
+  return verifiedPayment(finalization.order);
 }
 
 async function processWebhook(rawBody, headers) {

@@ -79,6 +79,30 @@ describe('Cart address locations', () => {
     expect(component.pincodeError).toContain('valid Indian PIN');
   });
 
+  it('allows checkout with no delivery email and sends null instead of a fallback customer address', () => {
+    component.shipping = { name: 'Test Customer', address: '12 Test Street', state: 'Haryana', city: 'Gurugram',
+      addressLine2: '', landmark: '', zip: '122001', phone: '9876543210', email: '' };
+    component.pincodeChanged('122001');
+    expect(component.addressFieldError('email')).toBe('');
+    component.continueCheckout();
+    expect(account.addAddress).toHaveBeenCalledWith(jasmine.objectContaining({ email: null }));
+    expect(component.checkoutStep).toBe('payment');
+  });
+
+  it('accepts a saved address with null email, while rejecting a malformed supplied email', () => {
+    const address = { id: 'no-email', fullName: 'Test Customer', phone: '9876543210', email: null,
+      addressLine1: '12 Test Street', city: 'Gurugram', state: 'Haryana', postalCode: '122001', country: 'India' } as Address;
+    component.addresses = [address];
+    component.selectAddress(address.id);
+    component.continueCheckout();
+    expect(component.checkoutStep).toBe('payment');
+    expect(component.shipping.email).toBe('');
+    component.checkoutStep = 'address'; address.email = 'invalid';
+    component.continueCheckout();
+    expect(component.checkoutStep).toBe('address');
+    expect(component.checkoutError).toContain('invalid email');
+  });
+
   it('edits a saved address in checkout instead of creating a duplicate', () => {
     const address = { id: 'address-1', fullName: 'Test Customer', phone: '9876543210', email: 'test@example.com',
       addressLine1: '12 Test Street', addressLine2: null, landmark: null, city: 'Gurugram', state: 'Haryana', postalCode: '122001',

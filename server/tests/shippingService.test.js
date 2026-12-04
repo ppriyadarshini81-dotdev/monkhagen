@@ -77,20 +77,23 @@ test('maps immutable order snapshots, INR totals, variant SKUs and package units
   assert.throws(() => buildOrderPayload({ ...orderFixture(), total_amount: 1 }, address, items, parcel, packingEnvironment));
 });
 
-test('shipment payload uses the delivery email, not an account or store fallback email', () => {
+test('shipment payload uses delivery email when supplied and the designated Shiprocket fallback when blank', () => {
   const phoneOnlyAccount = buildOrderPayload({ ...orderFixture(), customer_email: null }, address, items, parcel, packingEnvironment);
   const accountEmailDiffers = buildOrderPayload({ ...orderFixture(), customer_email: 'account@example.test' }, address, items, parcel, packingEnvironment);
 
   assert.equal(phoneOnlyAccount.billing_email, 'delivery@example.test');
   assert.equal(accountEmailDiffers.billing_email, 'delivery@example.test');
-  assert.throws(() => buildOrderPayload(orderFixture(), { ...address, email: null }, items, parcel, packingEnvironment),
-    error => error.code === 'SHIPPING_VALIDATION');
+  for (const email of [undefined, null, '', '   ']) {
+    const payload = buildOrderPayload(orderFixture(), { ...address, email }, items, parcel, packingEnvironment);
+    assert.equal(payload.billing_email, 'officialmail.monkhagen@gmail.com');
+  }
+  assert.throws(() => buildOrderPayload(orderFixture(), { ...address, email: 'invalid' }, items, parcel, packingEnvironment), error => error.code === 'SHIPPING_VALIDATION');
 });
 
 test('a confirmed order with a corrected delivery email safely retries shipment creation once', async () => {
   const fixture = setup({ order: { ...orderFixture(), customer_email: null } });
   const originalDetails = fixture.repository.details;
-  fixture.repository.details = async () => ({ address: { ...address, email: null }, items });
+  fixture.repository.details = async () => ({ address: { ...address, email: 'invalid' }, items });
 
   await assert.rejects(fixture.service.createShipment(ORDER_ID, parcel), error => error.code === 'SHIPPING_VALIDATION');
   assert.equal(fixture.calls.length, 0);
