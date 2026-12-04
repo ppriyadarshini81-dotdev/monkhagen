@@ -7,6 +7,7 @@ exports.createOrder = asyncHandler(async (req, res) => {
     addressId: req.body.addressId,
     checkoutToken: req.body.checkoutToken
   });
+  if (result.recoveredPayment) return res.status(200).json(result);
   await analytics.linkOrderSession(req, result.localOrderId);
   await analytics.recordServerEvent(req, 'PAYMENT_STARTED', {
     orderId: result.localOrderId,

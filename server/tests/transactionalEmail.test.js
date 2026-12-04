@@ -11,7 +11,7 @@ function fixture({ failMail = false } = {}) {
   const events = [];
   const order = {
     id: ORDER, order_number: 'MH-TEST-100', customer_name: 'Asha <script>alert(1)</script>', customer_email: 'buyer@example.test',
-    customer_phone: '9876543210', full_name: 'Asha Customer', phone: '9876543210', address_line1: '10 <Market> Road',
+    delivery_email: 'buyer@example.test', customer_phone: '9876543210', full_name: 'Asha Customer', phone: '9876543210', address_line1: '10 <Market> Road',
     city: 'Pune', state: 'Maharashtra', postal_code: '411001', country: 'India', subtotal: '1299.00',
     discount_amount: '100.00', shipping_amount: '0.00', total_amount: '1199.00', payment_method: 'razorpay',
     payment_status: 'paid', order_status: 'confirmed', created_at: '2026-10-01T04:00:00Z', delivered_at: '2026-10-04T06:00:00Z',
@@ -23,7 +23,7 @@ function fixture({ failMail = false } = {}) {
     unit_price: '1299.00', total_price: '1299.00', product_slug: 'black-shirt', image_url: 'https://cdn.example.test/shirt.jpg' }];
   const returned = {
     id: RETURN, order_id: ORDER, return_number: 'R-TEST-100', order_number: order.order_number, order_total: order.total_amount,
-    customer_name: order.customer_name, customer_email: order.customer_email, customer_phone: order.customer_phone,
+    delivery_email: order.delivery_email, customer_name: order.customer_name, customer_email: order.customer_email, customer_phone: order.customer_phone,
     full_name: order.full_name, phone: order.phone, address_line1: order.address_line1, city: order.city, state: order.state,
     postal_code: order.postal_code, country: order.country, refund_amount: '1099.00', payment_method: 'razorpay',
     status: 'received', return_awb: 'RETURNAWB', provider_status: 'RETURN DELIVERED', requested_at: '2026-10-05T04:00:00Z',
@@ -36,7 +36,10 @@ function fixture({ failMail = false } = {}) {
 
   const database = { async query(statement, params = []) {
     const sql = String(statement).replace(/\s+/g, ' ').trim();
-    if (sql.startsWith('SELECT COALESCE(NULLIF(oa.email')) return { rows: [{ email: order.customer_email }] };
+    if (sql.startsWith('SELECT NULLIF(BTRIM(oa.email)')) {
+      assert.doesNotMatch(sql, /u\.email/);
+      return { rows: [{ email: sql.includes('FROM return_requests') ? returned.delivery_email : order.delivery_email }] };
+    }
     if (sql.startsWith('INSERT INTO transactional_email_events')) {
       if (events.some(event => event.event_key === params[0])) return { rows: [] };
       events.push({ id: `event-${events.length + 1}`, event_key: params[0], event_type: params[1], order_id: params[2],
@@ -54,9 +57,9 @@ function fixture({ failMail = false } = {}) {
       event.status = 'sending'; event.attempt_count += 1; event.updated_at = new Date();
       return { rows: [{ ...event }] };
     }
-    if (sql.startsWith('SELECT o.*, u.name AS customer_name')) return { rows: [{ ...order }] };
+    if (sql.startsWith('SELECT o.*, u.name AS customer_name')) return { rows: [{ ...order, customer_email: order.delivery_email }] };
     if (sql.startsWith('SELECT oi.*, p.slug AS product_slug')) return { rows: orderItems.map(item => ({ ...item })) };
-    if (sql.startsWith('SELECT rr.*, o.order_number')) return { rows: [{ ...returned }] };
+    if (sql.startsWith('SELECT rr.*, o.order_number')) return { rows: [{ ...returned, customer_email: returned.delivery_email }] };
     if (sql.startsWith('SELECT ri.quantity')) return { rows: returnItems.map(item => ({ ...item })) };
     if (sql.includes("SET status = 'sent'")) {
       const event = events.find(value => value.id === params[0]); Object.assign(event, { status: 'sent', provider_message_id: params[1] });
@@ -218,7 +221,7 @@ test('every email includes HTML branding and a plain-text fallback', async () =>
 });
 
 test('invalid customer recipient is skipped while configured admin recipient remains usable', async () => {
-  const f = fixture(); f.order.customer_email = 'bad\r\nBcc: attacker@example.test';
+  const f = fixture(); f.order.delivery_email = 'bad\r\nBcc: attacker@example.test';
   await f.service.orderConfirmed(ORDER);
   assert.equal(f.sent.length, 1);
   assert.equal(f.sent[0].to, 'operations@example.test');
@@ -226,7 +229,7 @@ test('invalid customer recipient is skipped while configured admin recipient rem
 
 test('phone-only customer receives no email while email-only and both-contact customers receive customer email', async () => {
   const phoneOnly = fixture();
-  phoneOnly.order.customer_email = null;
+  phoneOnly.order.delivery_email = null;
   await phoneOnly.service.orderConfirmed(ORDER);
   assert.deepEqual(phoneOnly.sent.map(message => message.to), ['operations@example.test']);
 
@@ -240,6 +243,59 @@ test('phone-only customer receives no email while email-only and both-contact cu
   assert.deepEqual(both.sent.map(message => message.to), ['buyer@example.test', 'operations@example.test']);
 });
 
+test('a blank delivery email skips every customer status email without falling back to the account or Shiprocket mailbox', async () => {
+  const f = fixture();
+  f.order.delivery_email = null; f.returned.delivery_email = null;
+  f.order.customer_email = 'account@example.test'; f.returned.customer_email = 'account@example.test';
+  await f.service.orderConfirmed(ORDER);
+  for (const method of ['orderShipped', 'orderOutForDelivery', 'orderDelivered', 'orderCancelled']) await f.service[method](ORDER);
+  await f.service.returnRequested(RETURN);
+  for (const method of ['returnPickupScheduled', 'returnPickedUp', 'returnReceived', 'returnApproved', 'codRefundPending']) await f.service[method](RETURN);
+  await f.service.refundInitiated(RETURN, 'mock-refund');
+  await f.service.refundCompleted(RETURN, 'mock-refund');
+  assert.ok(f.sent.length > 0);
+  assert.ok(f.sent.every(message => message.to === 'operations@example.test'));
+  assert.ok(f.events.every(event => !event.event_type.endsWith('_CUSTOMER')));
+});
+
+test('already queued customer messages are skipped if the saved delivery email is absent', async () => {
+  const f = fixture(); f.order.delivery_email = null;
+  await f.service._insert({ eventKey: 'queued-order', eventType: 'ORDER_SHIPPED_CUSTOMER', orderId: ORDER, recipient: 'buyer@example.test' });
+  await f.service.processPendingEmails();
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.events[0].status, 'skipped');
+  assert.equal(f.events[0].last_error, 'EMAIL_RECIPIENT_MISMATCH');
+});
+
 test('template builder rejects unsupported events instead of emitting misleading mail', () => {
   assert.throws(() => buildEmail('UNKNOWN_EVENT', {}), /Unsupported transactional email event/);
+});
+
+test('real PostgreSQL recipient queries respect blank delivery email even when the account has an email', async () => {
+  const { PGlite } = require('@electric-sql/pglite');
+  const db = new PGlite();
+  const USER = '30000000-0000-4000-8000-000000000001';
+  try {
+    await db.exec(`CREATE TABLE users(id uuid PRIMARY KEY,email text);
+      CREATE TABLE orders(id uuid PRIMARY KEY,user_id uuid);
+      CREATE TABLE order_addresses(order_id uuid,email text);
+      CREATE TABLE return_requests(id uuid PRIMARY KEY,order_id uuid,user_id uuid);`);
+    await db.query("INSERT INTO users VALUES($1,'account@example.test')", [USER]);
+    await db.query('INSERT INTO orders VALUES($1,$2)', [ORDER, USER]);
+    await db.query('INSERT INTO order_addresses VALUES($1,NULL)', [ORDER]);
+    await db.query('INSERT INTO return_requests VALUES($1,$2,$3)', [RETURN, ORDER, USER]);
+    const recipients = [];
+    const service = createTransactionalEmailService({ database: { query: async (sql, params) => {
+      if (sql.startsWith('INSERT INTO transactional_email_events')) { recipients.push(params[4]); return { rows: [] }; }
+      return db.query(sql, params);
+    } }, environment: { CONTACT_EMAIL: 'operations@example.test' }, mailer: () => { throw new Error('No SMTP in recipient query tests'); } });
+    for (const email of [null, '', '   ', 'delivery@example.test']) {
+      await db.query('UPDATE order_addresses SET email=$1', [email]); recipients.length = 0;
+      assert.equal((await service.orderConfirmed(ORDER)).failed, 0);
+      assert.equal((await service.returnRequested(RETURN)).failed, 0);
+      assert.deepEqual(recipients, email?.trim()
+        ? ['delivery@example.test', 'operations@example.test', 'delivery@example.test', 'operations@example.test']
+        : ['operations@example.test', 'operations@example.test']);
+    }
+  } finally { await db.close(); }
 });

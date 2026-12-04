@@ -10,7 +10,8 @@ describe('Checkout Meta tracking', () => {
   let payments: jasmine.SpyObj<PaymentService>;
   let pixel: jasmine.Spy;
   let previous: Window['fbq'];
-  let cart: { items: CartItem[]; reset: jasmine.Spy };
+  let cart: { items: CartItem[]; reset: jasmine.Spy; load: jasmine.Spy };
+  let navigate: jasmine.Spy;
   let verification: Subject<VerifiedPayment>;
   const order: PaymentOrder = { keyId: 'public-key', razorpayOrderId: 'rzp-order', amount: 179100,
     currency: 'INR', localOrderId: 'checkout-order', orderNumber: 'MH-1' };
@@ -20,12 +21,14 @@ describe('Checkout Meta tracking', () => {
     previous = window.fbq; pixel = jasmine.createSpy('fbq'); window.fbq = pixel;
     localStorage.removeItem('mh_meta_purchases_v1');
     verification = new Subject<VerifiedPayment>();
-    payments = jasmine.createSpyObj('PaymentService', ['openCheckout', 'verify']);
+    payments = jasmine.createSpyObj('PaymentService', ['createOrder', 'openCheckout', 'verify']);
     payments.openCheckout.and.resolveTo(result);
     payments.verify.and.returnValue(verification);
-    cart = { items: [{ productId: 'product-1', quantity: 1, price: 1990 } as CartItem], reset: jasmine.createSpy('reset') };
+    cart = { items: [{ productId: 'product-1', quantity: 1, price: 1990 } as CartItem], reset: jasmine.createSpy('reset'),
+      load: jasmine.createSpy('load').and.returnValue(of({})) };
+    navigate = jasmine.createSpy('navigate').and.resolveTo(true);
     component = new CartComponent(cart as never, {} as never, {} as never, payments,
-      { track: () => {} } as never, {} as never, {} as never, {} as never, TestBed.inject(MetaPixelService));
+      { track: () => {} } as never, {} as never, { navigate } as never, {} as never, TestBed.inject(MetaPixelService));
     component.addressDialog = { nativeElement: { close: () => {}, open: false } } as never;
   });
   afterEach(() => { window.fbq = previous; localStorage.removeItem('mh_meta_purchases_v1'); });
@@ -60,5 +63,28 @@ describe('Checkout Meta tracking', () => {
     expect(names(pixel)).toContain('PaymentFailed');
     expect(names(pixel)).not.toContain('Purchase');
     expect(cart.reset).not.toHaveBeenCalled();
+  });
+
+  it('keeps the current cart when a replaced checkout is paid late and held for review', async () => {
+    await component['openRazorpay'](order);
+    verification.next({ localOrderId: order.localOrderId, orderNumber: order.orderNumber,
+      paymentStatus: 'paid', orderStatus: 'cancelled', fulfillmentHoldReason: 'ORDER_CANCELLED_CAPTURE_REVIEW' });
+    expect(cart.reset).not.toHaveBeenCalled();
+    expect(component.orderId).toBeNull();
+    expect(component.error).toContain('was received and needs review');
+    expect(names(pixel)).not.toContain('Purchase');
+  });
+
+  it('shows My Orders for a recovered capture without opening Razorpay or clearing new cart items', () => {
+    payments.createOrder.and.returnValue(of({ ...order, recoveredPayment: { localOrderId: order.localOrderId,
+      orderNumber: order.orderNumber, paymentStatus: 'paid', orderStatus: 'confirmed' } }));
+    component['startPayment']('saved-address');
+    expect(payments.openCheckout).not.toHaveBeenCalled();
+    expect(payments.verify).not.toHaveBeenCalled();
+    expect(cart.reset).not.toHaveBeenCalled();
+    expect(cart.load).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/account/orders']);
+    expect(names(pixel)).not.toContain('Purchase');
+    expect(component.placing).toBeFalse();
   });
 });

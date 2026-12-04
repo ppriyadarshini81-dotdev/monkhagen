@@ -37,9 +37,27 @@ describe('Address book validation', () => {
     expect(root.querySelectorAll('.mh-field-error').length).toBe(0);
     root.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     fixture.detectChanges();
-    expect(root.querySelectorAll('.mh-field-error').length).toBe(7);
+    expect(root.querySelectorAll('.mh-field-error').length).toBe(6);
     expect(account.addAddress).not.toHaveBeenCalled();
     expect(fixture.componentInstance.saving).toBeFalse();
+  });
+
+  it('allows a blank email and keeps email optional in the form', () => {
+    const component = fixture.componentInstance;
+    component.form = { ...valid, email: '' };
+    component.pincodeChanged('110001');
+    expect(component.fieldError('email')).toBe('');
+    expect((fixture.nativeElement.querySelector('#addr-email') as HTMLInputElement).required).toBeFalse();
+    component.save();
+    expect(account.addAddress).toHaveBeenCalledWith(jasmine.objectContaining({ email: '' }));
+  });
+
+  it('preserves a missing saved email when editing, without substituting the account email', () => {
+    const auth = TestBed.inject(AuthService) as any;
+    auth.currentUser = { email: 'account@example.test' };
+    const component = fixture.componentInstance;
+    component.openEdit({ ...valid, email: null, id: 'no-email' } as Address);
+    expect(component.form.email).toBe('');
   });
 
   it('shows errors on blur and clears them as the field becomes valid', () => {

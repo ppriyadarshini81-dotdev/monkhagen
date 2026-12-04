@@ -76,7 +76,8 @@ test('Shiprocket creation stays blocked until admin photo review; either review 
       await db.query("INSERT INTO return_requests(id,order_id,request_type,status,return_number) VALUES ($1,$2,'defect','requested','R-test')", [RETURN, ORDER]);
       await db.query("INSERT INTO return_request_audit(return_request_id,order_id,action,metadata) VALUES ($1,$2,'DEFECT_PHOTOS_ATTACHED','{}')", [RETURN, ORDER]);
       const query = async (sql, args) => {
-        if (sql.startsWith('SELECT rr.id, rr.return_number')) return { rows: [{ id: RETURN, return_number: 'R-test', customer_email: 'test@example.com',
+        if (sql.startsWith('SELECT rr.id, rr.return_number')) return { rows: [{ id: RETURN, return_number: 'R-test', request_type: 'defect',
+          refund_amount: 1499, pickup_email: null, customer_email: 'test@example.com',
           full_name: 'Test buyer', address_line1: 'Test home', city: 'Delhi', state: 'Delhi', postal_code: '110001', phone: '9876543210',
           items: [{ sku: 'TEE-M', id: ITEM, name: 'Test tee', size: 'M', quantity: 1, unitPrice: 1499, refundAmount: 1499 }] }] };
         if (sql.startsWith('SELECT rr.*, o.order_number')) {

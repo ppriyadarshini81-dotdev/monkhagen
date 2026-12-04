@@ -19,9 +19,9 @@
         <div class="mh-field"><label class="mh-label" for="addr-phone">Phone *</label>
           <input id="addr-phone" class="mh-input" [(ngModel)]="form.phone" name="phone" required type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" (blur)="touched.add('phone')" [attr.aria-invalid]="!!visibleError('phone')" aria-describedby="addr-phone-error" />
           <p id="addr-phone-error" class="mh-field-error" *ngIf="visibleError('phone')">{{ visibleError('phone') }}</p></div>
-        <div class="mh-field"><label class="mh-label" for="addr-email">Email address *</label>
-          <input id="addr-email" class="mh-input" [(ngModel)]="form.email" name="email" required type="email" maxlength="254" autocomplete="email" (blur)="touched.add('email')" [attr.aria-invalid]="!!visibleError('email')" aria-describedby="addr-email-error" />
-          <p class="mh-field-hint">Used solely for sending delivery updates.</p>
+        <div class="mh-field"><label class="mh-label" for="addr-email">Email address (optional)</label>
+          <input id="addr-email" class="mh-input" [(ngModel)]="form.email" name="email" type="email" maxlength="254" autocomplete="email" (blur)="touched.add('email')" [attr.aria-invalid]="!!visibleError('email')" aria-describedby="addr-email-error" />
+          <p class="mh-field-hint">Leave blank to skip email updates. You can follow your order in My Orders.</p>
           <p id="addr-email-error" class="mh-field-error" *ngIf="visibleError('email')">{{ visibleError('email') }}</p></div>
         <div class="mh-field mh-field--full"><label class="mh-label" for="addr-line1">Address line 1 *</label>
           <input id="addr-line1" class="mh-input" [(ngModel)]="form.addressLine1" name="l1" required maxlength="255" autocomplete="address-line1" (blur)="touched.add('addressLine1')" [attr.aria-invalid]="!!visibleError('addressLine1')" aria-describedby="addr-line1-error" />
@@ -86,7 +86,7 @@
         </div>
         <dl class="mh-addr-card__contact">
           <div><dt>Phone number</dt><dd>{{ a.phone || 'Not added' }}</dd></div>
-          <div><dt>Email for delivery updates</dt><dd [class.mh-addr-card__missing]="!a.email">{{ a.email || 'Not added — edit this address to add an email' }}</dd></div>
+          <div><dt>Email for delivery updates</dt><dd>{{ a.email || 'Not provided — email updates are off' }}</dd></div>
         </dl>
       </div>
       <div class="mh-addr-card__actions">

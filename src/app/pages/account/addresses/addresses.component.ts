@@ -60,7 +60,7 @@ export class AccountAddressesComponent implements OnInit {
   openEdit(a: Address): void {
     this.editingId = a.id;
     this.legacyLocation = { state: a.state, city: a.city };
-    this.form = { fullName: a.fullName, phone: a.phone, email: a.email || this.auth.currentUser?.email || '', addressLine1: a.addressLine1,
+    this.form = { fullName: a.fullName, phone: a.phone, email: a.email || '', addressLine1: a.addressLine1,
       addressLine2: a.addressLine2 || '', landmark: a.landmark || '',
       city: a.city, state: a.state, postalCode: a.postalCode,
       country: a.country, addressType: ['Home', 'Work', 'Other'].includes(a.addressType) ? a.addressType : 'Other' };
@@ -146,6 +146,7 @@ export class AccountAddressesComponent implements OnInit {
       fullName: 'Full name', phone: 'Phone number', email: 'Email address', addressLine1: 'Address line 1',
       city: 'City', state: 'State', postalCode: 'PIN code'
     };
+    if (field === 'email' && !value) return '';
     if (labels[field] && !value) return `${labels[field]} is required.`;
     if (field === 'phone' && !/^[6-9]\d{9}$/.test(value)) return 'Enter a valid 10-digit Indian mobile number.';
     if (field === 'email' && !/^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$/.test(value)) return 'Enter a valid email address for shipment tracking.';

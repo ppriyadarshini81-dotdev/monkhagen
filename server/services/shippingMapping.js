@@ -1,5 +1,6 @@
 const { shippingError } = require('../config/shiprocket');
 const EMAIL = /^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$/;
+const SHIPROCKET_FALLBACK_EMAIL = 'officialmail.monkhagen@gmail.com';
 
 function invalid(message) { return shippingError(400, 'SHIPPING_VALIDATION', message); }
 
@@ -43,9 +44,10 @@ function postcode(value, label) {
 }
 
 function customerEmail(customerEmail) {
+  if (customerEmail == null || (typeof customerEmail === 'string' && !customerEmail.trim())) return SHIPROCKET_FALLBACK_EMAIL;
   const customer = typeof customerEmail === 'string' ? customerEmail.trim().toLowerCase() : '';
-  if (EMAIL.test(customer)) return customer;
-  throw invalid('The saved delivery email is missing or invalid. Ask the customer to update their delivery address.');
+  if (customer.length <= 254 && EMAIL.test(customer)) return customer;
+  throw invalid('The saved delivery email is invalid. Ask the customer to correct it or leave it blank.');
 }
 
 function serviceabilityInput(input) {

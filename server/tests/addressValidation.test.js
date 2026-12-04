@@ -14,9 +14,14 @@ test('rejects missing, whitespace-only and invalid delivery fields', async () =>
   assert.ok(await validate([]));
   for (const changes of [
     { fullName: '  ' }, { addressLine1: '' }, { city: 123 }, { state: '' },
-    { phone: '1234567890' }, { phone: '98765' }, { email: '' }, { email: 'not-an-email' }, { postalCode: '000001' },
+    { phone: '1234567890' }, { phone: '98765' }, { email: 'not-an-email' }, { email: false }, { email: {} }, { postalCode: '000001' },
     { postalCode: 'abcdef' }, { country: 'USA' }
   ]) assert.ok(await validate({ ...address, ...changes }));
+});
+
+test('delivery email is optional, but supplied values must be valid', async () => {
+  for (const email of [undefined, null, '', '   ']) assert.equal(await validate({ ...address, email }), null);
+  for (const email of ['bad', 'buyer@example.test\r\nBcc:other@example.test', 'x'.repeat(255)]) assert.ok(await validate({ ...address, email }));
 });
 
 test('rejects mismatched Indian state and city pairs for new addresses', async () => {

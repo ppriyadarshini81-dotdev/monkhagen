@@ -281,10 +281,14 @@ test('return shipping uses the delivery email for mobile accounts without an acc
   assert.equal(payload.pickup_email, 'delivery@example.com');
 });
 
-test('return shipping rejects missing or invalid delivery email without substituting another contact', async () => {
-  for (const pickup_email of [null, '', 'invalid', 'buyer@example.com\r\nBcc:other@example.com']) {
+test('return shipping uses the designated fallback for absent email and rejects malformed supplied email', async () => {
+  for (const pickup_email of [undefined, null, '', '   ']) {
+    const payload = await returnPayload(payloadDatabase({ pickup_email }), RETURN, env, pickupApi());
+    assert.equal(payload.pickup_email, 'officialmail.monkhagen@gmail.com');
+  }
+  for (const pickup_email of ['invalid', 'buyer@example.com\r\nBcc:other@example.com']) {
     await assert.rejects(returnPayload(payloadDatabase({ pickup_email }), RETURN, env, pickupApi()),
-      error => error.code === 'RETURN_CUSTOMER_EMAIL_REQUIRED');
+      error => error.code === 'SHIPPING_VALIDATION');
   }
 });
 

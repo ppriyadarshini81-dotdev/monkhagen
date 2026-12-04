@@ -7,7 +7,7 @@ const ledger = require('./financialLedgerService');
 const codRefunds = require('./codRefundService');
 const inventory = require('./inventoryService');
 const afterSalesOrders = require('./afterSalesOrderService');
-const { packageDetails, productTaxPercent, productNameWithSize } = require('./shippingMapping');
+const { packageDetails, productTaxPercent, productNameWithSize, customerEmail } = require('./shippingMapping');
 const { outboundStage, adminCategory, ADMIN_CATEGORY_SQL } = require('./returnWorkflow');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -467,10 +467,7 @@ async function returnPayload(database, returnId, env = process.env, api = shipro
   if (!row) throw fault(404, 'RETURN_NOT_FOUND', 'Return request not found.');
   // Use the immutable delivery contact, just as forward shipping does. Mobile
   // accounts need not link a Google/email identity to return an existing order.
-  const pickupEmail = typeof row.pickup_email === 'string' ? row.pickup_email.trim().toLowerCase() : '';
-  if (!pickupEmail || pickupEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pickupEmail)) {
-    throw fault(409, 'RETURN_CUSTOMER_EMAIL_REQUIRED', 'The saved delivery email needs review before a return shipment can be created.');
-  }
+  const pickupEmail = customerEmail(row.pickup_email);
   const customer = splitName(cleanText(row.full_name, 'Customer name', 255, true));
   const warehouse = await resolveReturnWarehouse(api, env);
   const tax = productTaxPercent(env);
@@ -838,7 +835,7 @@ async function replacementOutboundPayload(database, returnId, env = process.env,
   if (!rows.length) throw fault(404, 'RETURN_NOT_FOUND', 'Return request not found.');
   if (rows.some(row => !['approved', 'rejected'].includes(row.inspection_status))) throw fault(409, 'RETURN_INSPECTION_PENDING', 'Inspect every returned product before creating the replacement shipment.');
   const customer = splitName(cleanText(rows[0].full_name, 'Customer name', 255, true));
-  if (!rows[0].customer_email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rows[0].customer_email)) throw fault(409, 'RETURN_CUSTOMER_EMAIL_REQUIRED', 'Add and verify an email address before shipping.');
+  const billingEmail = customerEmail(rows[0].email);
   await resolveReturnWarehouse(api, env);
   const items = rows.map(row => ({
     sku: cleanText(row.inspection_status === 'approved'
@@ -860,7 +857,7 @@ async function replacementOutboundPayload(database, returnId, env = process.env,
     billing_address_2: [rows[0].address_line2, rows[0].landmark].filter(Boolean).join(', ').slice(0, 255),
     billing_city: cleanText(rows[0].city, 'Delivery city', 100, true), billing_state: cleanText(rows[0].state, 'Delivery state', 100, true),
     billing_pincode: normalizePincode(rows[0].postal_code, 'RETURN_ADDRESS_REVIEW', 'The saved delivery pincode needs review.'), billing_country: 'India',
-    billing_email: rows[0].customer_email, billing_phone: normalizePhone(rows[0].phone), shipping_is_billing: true,
+    billing_email: billingEmail, billing_phone: normalizePhone(rows[0].phone), shipping_is_billing: true,
     order_items: items.map(({ sku, name, units, selling_price }) => ({ sku, name, units, selling_price, tax })), payment_method: 'Prepaid',
     sub_total: Number(rupees(items.reduce((sum, item) => sum + moneyPaise(item.selling_price) * item.units, 0))), total_discount: 0,
     shipping_charges: 0, length, breadth, height, weight

@@ -2,7 +2,7 @@ export interface Address {
   id: string;
   fullName: string;
   phone: string;
-  email: string;
+  email: string | null;
   addressLine1: string;
   addressLine2: string | null;
   landmark: string | null;
@@ -19,7 +19,7 @@ export interface Address {
 export interface AddressPayload {
   fullName: string;
   phone: string;
-  email: string;
+  email?: string | null;
   addressLine1: string;
   addressLine2?: string;
   landmark?: string;
