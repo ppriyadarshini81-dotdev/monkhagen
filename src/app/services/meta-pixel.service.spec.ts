@@ -13,6 +13,7 @@ describe('Meta Pixel customer events', () => {
   const verified: VerifiedPayment = { localOrderId: 'order-1', orderNumber: 'MH-1', paymentStatus: 'paid', orderStatus: 'confirmed' };
 
   beforeEach(() => {
+    localStorage.setItem('mh_meta_consent_v1', 'granted');
     original = window.fbq;
     pixel = jasmine.createSpy('fbq');
     window.fbq = pixel;
@@ -20,6 +21,7 @@ describe('Meta Pixel customer events', () => {
     meta = TestBed.inject(MetaPixelService);
   });
   afterEach(() => {
+    localStorage.removeItem('mh_meta_consent_v1');
     window.fbq = original;
     localStorage.removeItem('mh_meta_purchases_v1');
   });
@@ -66,7 +68,7 @@ describe('Meta Pixel customer events', () => {
   it('counts cart additions/removals by the changed quantity and deduplicates checkout openings', () => {
     meta.cartChange(items[0], 1, true);
     meta.cartChange(items[0], 2, false);
-    expect(pixel.calls.argsFor(0)).toEqual(['trackSingle', '2904268629955209', 'AddToCart', jasmine.objectContaining({ value: 1990, num_items: 1 })]);
+    expect(pixel.calls.argsFor(0)).toEqual(['trackSingle', '2904268629955209', 'AddToCart', jasmine.objectContaining({ value: 1990, num_items: 1 }), { eventID: jasmine.any(String) }]);
     expect(pixel.calls.argsFor(1)[2]).toBe('RemoveFromCart');
     meta.initiateCheckout(items, 3582, 'attempt-1');
     meta.initiateCheckout(items, 3582, 'attempt-1');

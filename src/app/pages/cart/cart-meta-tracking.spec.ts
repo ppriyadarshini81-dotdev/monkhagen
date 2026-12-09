@@ -18,6 +18,7 @@ describe('Checkout Meta tracking', () => {
   const result: RazorpaySuccess = { razorpay_payment_id: 'payment', razorpay_order_id: 'rzp-order', razorpay_signature: 'signature' };
 
   beforeEach(() => {
+    localStorage.setItem('mh_meta_consent_v1', 'granted');
     previous = window.fbq; pixel = jasmine.createSpy('fbq'); window.fbq = pixel;
     localStorage.removeItem('mh_meta_purchases_v1');
     verification = new Subject<VerifiedPayment>();
@@ -31,7 +32,7 @@ describe('Checkout Meta tracking', () => {
       { track: () => {} } as never, {} as never, { navigate } as never, {} as never, TestBed.inject(MetaPixelService));
     component.addressDialog = { nativeElement: { close: () => {}, open: false } } as never;
   });
-  afterEach(() => { window.fbq = previous; localStorage.removeItem('mh_meta_purchases_v1'); });
+  afterEach(() => { window.fbq = previous; localStorage.removeItem('mh_meta_purchases_v1'); localStorage.removeItem('mh_meta_consent_v1'); });
   const names = (spy: jasmine.Spy): string[] => spy.calls.allArgs().map(args => args[2]);
 
   it('emits Purchase only after backend verification and keeps the pre-payment product snapshot', async () => {

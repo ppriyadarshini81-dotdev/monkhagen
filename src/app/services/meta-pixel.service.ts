@@ -1,5 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { Inject, Injectable, NgZone, OnDestroy } from '@angular/core';
+import { Inject, Injectable, NgZone, OnDestroy, Optional } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { MetaConsentService } from './meta-consent.service';
 import type { CartItem } from '../models/cart.model';
 import type { Product } from '../models/product.model';
 import type { PaymentOrder, VerifiedPayment } from './payment.service';
@@ -15,7 +17,8 @@ const PURCHASES_KEY = 'mh_meta_purchases_v1';
 export class MetaPixelService implements OnDestroy {
   private readonly sent = new Set<string>();
 
-  constructor(@Inject(DOCUMENT) private document: Document, zone: NgZone) {
+  constructor(@Inject(DOCUMENT) private document: Document, zone: NgZone,
+    private consent: MetaConsentService, @Optional() private http: HttpClient | null) {
     // PageView is handled by Meta's base code and History API integration.
     // Do not also emit it on NavigationEnd: that would duplicate route views.
     zone.runOutsideAngular(() => {
@@ -40,13 +43,34 @@ export class MetaPixelService implements OnDestroy {
   }
 
   cartChange(item: Pick<CartItem, 'productId' | 'price'>, quantity: number, added: boolean): void {
+    if (!this.consent.allowed || this.internalPage()) return;
     const value = (item.price || 0) * quantity;
     if (!Number.isSafeInteger(quantity) || quantity <= 0 || !Number.isFinite(value) || value < 0) return;
     const data = { content_ids: [item.productId], content_type: 'product',
       contents: [{ id: item.productId, quantity, item_price: item.price || 0 }],
       num_items: quantity, currency: 'INR', value };
-    if (added) this.standard('AddToCart', data);
+    if (added) {
+      // Generated once after success. HTTP retries reuse this exact snapshot and ID.
+      try {
+        const eventId = this.document.defaultView!.crypto.randomUUID();
+        this.standard('AddToCart', data, eventId);
+        const cookie = (name: string): string | undefined =>
+          this.document.cookie.split('; ').find(part => part.startsWith(`${name}=`))?.slice(name.length + 1);
+        const body = { eventId, eventTime: Math.floor(Date.now() / 1000), consent: true,
+          visitorId: this.consent.visitorId(),
+          path: this.document.location.pathname, productId: item.productId,
+          price: item.price || 0, quantity, fbp: cookie('_fbp'), fbc: cookie('_fbc') };
+        this.sendCartEvent(body);
+      } catch { /* Tracking cannot interrupt a saved cart. */ }
+    }
     else this.custom('RemoveFromCart', data);
+  }
+
+  private sendCartEvent(body: object, retry = true): void {
+    if (!this.consent.allowed || !this.http) return;
+    this.http.post('/api/analytics/meta/add-to-cart', body).subscribe({ error: error => {
+      if (retry && (error.status === 0 || error.status >= 500)) this.sendCartEvent(body, false);
+    } });
   }
 
   initiateCheckout(items: readonly CartItem[], value: number, token: string): void {
@@ -92,7 +116,7 @@ export class MetaPixelService implements OnDestroy {
 
   private emit(command: string, name: string, data: Parameters, eventId?: string): boolean {
     const view = this.document.defaultView;
-    if (!view?.fbq || this.internalPage()) return false;
+    if (!this.consent.allowed || !view?.fbq || this.internalPage()) return false;
     try {
       const args: unknown[] = [command, PIXEL_ID, name, data];
       if (eventId) args.push({ eventID: eventId });
