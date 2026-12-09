@@ -1,7 +1,10 @@
 # Meta Pixel events
 
-Pixel ID: `2904268629955209`. This is browser Pixel tracking, using the existing
-base loader in `public/meta-pixel.js`. No Conversions API credentials are required.
+Pixel ID: `2904268629955209`. Browser events use `public/meta-pixel.js` and
+`MetaPixelService`. AddToCart also uses the backend Conversions API bridge after
+explicit Meta analytics opt-in. See [investigation](meta-add-to-cart-investigation.md)
+and [configuration, deployment and verification](meta-add-to-cart-operations.md).
+Other events remain browser-only. CAPI is disabled unless configured on Render.
 
 ## Standard events
 
@@ -10,7 +13,7 @@ base loader in `public/meta-pixel.js`. No Conversions API credentials are requir
 | PageView | Initial load and subsequent history navigation, handled by Meta's base library | Meta's normal page context |
 | ViewContent | Product details successfully load | Product IDs, name, category, displayed price, INR |
 | Search | A nonempty catalog search successfully returns | Search term and result count; email/phone/URL-like terms are omitted |
-| AddToCart | Guest cart save or authenticated API addition succeeds; also quantity increases | Added quantity, product IDs, unit price, added value, INR |
+| AddToCart | Guest cart save or authenticated API addition succeeds; also quantity increases | Added quantity, product IDs, unit price, added value, INR; one shared browser/CAPI event ID |
 | InitiateCheckout | Signed-in customer opens checkout | Cart contents, checkout estimate, INR; once per checkout token |
 | AddPaymentInfo | Razorpay reports a successful payment interaction, before backend verification | Product IDs, server-created payment amount, INR, payment method; no payment credentials |
 | Purchase | Backend verifies a paid order matching the server-created Razorpay order | Product contents, server amount converted from paise to rupees, INR, stable order-based event ID |
@@ -55,11 +58,14 @@ forwarded. Login handling reads only the role and new-user flag.
 - Explicit application events are scoped to this Pixel using `trackSingle` and
   `trackSingleCustom`.
 - Additional customer action events are suppressed on `/admin` and `/dashboard`.
-  This does not change the existing base library's automatic PageView behavior.
+- Meta analytics default to denied until explicitly allowed through Analytics
+  preferences, including the base loader and PageView. DNT/GPC override opt-in.
+  Withdrawal revokes the Pixel and stops new CAPI sends and browser retries. This
+  preference is specific to Meta; existing first-party operational analytics remain unchanged.
 - A blocked/missing Pixel or unavailable browser storage never prevents shopping.
 - Browser tracking cannot recover a purchase verified only by a server webhook
-  after the customer closes the browser. Server-side delivery would require a
-  separate Conversions API integration with secure backend credentials.
+  after the customer closes the browser. Purchase and InitiateCheckout have no
+  CAPI sender in this change.
 
 ## Verification
 
