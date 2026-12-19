@@ -1,8 +1,25 @@
-import { fakeAsync, tick } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Product } from '../../models/product.model';
 import { CartService } from '../../services/cart.service';
 import { ProductService } from '../../services/product.service';
 import { ProductCardComponent } from './product-card.component';
+
+describe('Product card rounded display', () => {
+  it('renders the screenshot price and discount without decimal places', () => {
+    TestBed.configureTestingModule({ imports: [ProductCardComponent], providers: [
+      provideRouter([]), { provide: CartService, useValue: {} }, { provide: ProductService, useValue: {} }
+    ] });
+    const fixture = TestBed.createComponent(ProductCardComponent);
+    fixture.componentRef.setInput('product', { id: 'tee', slug: 'test-tee', name: 'Test Tee',
+      images: [], sizes: [], colors: [], price: 1299, originalPrice: 1499, discountPercent: 13.34 } as unknown as Product);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.querySelector('.mh-pcard__price').textContent;
+    expect(text).toContain('1,299'); expect(text).toContain('(13% OFF)');
+    expect(text).not.toContain('.00'); expect(text).not.toContain('13.34');
+    fixture.destroy();
+  });
+});
 
 describe('Product card hover slideshow', () => {
   function createCard(images = ['first.webp', 'second.webp', 'third.webp']): ProductCardComponent {

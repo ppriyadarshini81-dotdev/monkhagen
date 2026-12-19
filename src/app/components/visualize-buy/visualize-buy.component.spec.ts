@@ -36,7 +36,7 @@ describe('Visualize and Buy carousel', () => {
     boot([{ ...image(1), product: { id: 'tee', name: 'Test Tee', slug: 'test-tee', image: 'https://media.example/tee.jpg', price: 1049.3, originalPrice: 1499, discountPercent: 30 } }]);
     const root: HTMLElement = fixture.nativeElement;
     expect(root.querySelector('.looks__card')?.getAttribute('href')).toBe('/product/test-tee');
-    expect(root.textContent).toContain('Test Tee'); expect(root.textContent).toContain('1,049.3');
+    expect(root.textContent).toContain('Test Tee'); expect(root.textContent).toContain('1,049');
     expect(root.querySelector('.looks__controls')).toBeNull();
     tick(4000); expect(fixture.componentInstance.position).toBe(0);
     fixture.destroy();

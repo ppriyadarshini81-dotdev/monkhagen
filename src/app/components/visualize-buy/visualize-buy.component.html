@@ -16,8 +16,8 @@
         </span>
         <span class="looks__shop" *ngIf="image.product as product; else shopCollection">
           <img class="looks__product-image" *ngIf="product.image" [src]="product.image" alt="" loading="lazy" />
-          <span><strong>{{ product.name }}</strong><span class="looks__price">&#8377;{{ product.price | number:'1.0-2' }}
-            <del *ngIf="product.discountPercent">&#8377;{{ product.originalPrice | number:'1.0-2' }}</del></span></span>
+          <span><strong>{{ product.name }}</strong><span class="looks__price">&#8377;{{ product.price | number:'1.0-0' }}
+            <del *ngIf="product.discountPercent">&#8377;{{ product.originalPrice | number:'1.0-0' }}</del></span></span>
           <span aria-hidden="true">&#8599;</span>
         </span>
         <ng-template #shopCollection><span class="looks__shop">Shop the collection <span aria-hidden="true">&#8599;</span></span></ng-template>

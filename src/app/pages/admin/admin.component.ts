@@ -29,7 +29,7 @@ interface ProductForm {
   id?: string;
   name: string;
   price: number | null;
-  discountPercent: number | null;
+  salePrice: number | null;
   categoryId: string;
   description: string;
   sizeIds: string[];
@@ -225,7 +225,7 @@ export class AdminComponent implements OnInit, DoCheck {
     return {
       name: '',
       price: null,
-      discountPercent: null,
+      salePrice: null,
       categoryId: '',
       description: '',
       sizeIds: [],
@@ -711,7 +711,8 @@ export class AdminComponent implements OnInit, DoCheck {
           id: product.id,
           name: product.name,
           price: product.basePrice,
-          discountPercent: product.discountPercent ?? null,
+          salePrice: product.salePrice ?? (product.discountPercent ?
+            Math.round(Math.round(product.basePrice * 100) * (10000 - Math.round(product.discountPercent * 100)) / 10000) / 100 : null),
           categoryId: product.categoryId,
           description: product.description,
           sizeIds: product.sizeIds?.length ? product.sizeIds : [...new Set((product.variants || []).map((v) =>
@@ -853,7 +854,7 @@ export class AdminComponent implements OnInit, DoCheck {
     return {
       name: this.form.name,
       basePrice: Number(this.form.price),
-      discountPercent: this.form.discountPercent ?? null,
+      salePrice: this.form.salePrice ?? null,
       categoryId: this.form.categoryId,
       badgeId: this.form.badgeId || null,
       description: this.form.description,
@@ -875,17 +876,18 @@ export class AdminComponent implements OnInit, DoCheck {
     };
   }
 
-  get discountPreview(): number {
-    return Math.round(Math.round(Number(this.form.price) * 100) *
-      (10000 - Math.round(Number(this.form.discountPercent || 0) * 100)) / 10000) / 100;
+  get discountPercentPreview(): number {
+    const original = Math.round(Number(this.form.price) * 100);
+    const selling = Math.round(Number(this.form.salePrice) * 100);
+    return original > 0 && this.form.salePrice != null ? Math.round((original - selling) * 10000 / original) / 100 : 0;
   }
 
   save(): void {
     this.error = '';
-    if (this.form.discountPercent != null && (!Number.isFinite(this.form.discountPercent) ||
-        this.form.discountPercent < 0 || this.form.discountPercent >= 100 ||
-        Math.abs(this.form.discountPercent * 100 - Math.round(this.form.discountPercent * 100)) > 0.000001)) {
-      this.error = 'Enter a discount from 0 to 99.99%, or leave it blank.';
+    if (this.form.salePrice != null && (!Number.isFinite(this.form.salePrice) ||
+        this.form.salePrice <= 0 || this.form.price == null || this.form.salePrice > this.form.price ||
+        Math.abs(this.form.salePrice * 100 - Math.round(this.form.salePrice * 100)) > 0.000001)) {
+      this.error = 'Enter a discounted price above zero and no higher than the MRP, with up to two decimal places, or leave it blank.';
       return;
     }
     if (!this.form.name || this.form.price == null || !this.form.categoryId ||

@@ -1,5 +1,5 @@
 const { pool } = require('../config/db');
-const { salePrice, salePriceSql } = require('../services/productPricing');
+const { salePrice: effectiveSalePrice, salePriceSql, discountPercentage, pricingWrite } = require('../services/productPricing');
 
 function slugify(value) {
   return String(value)
@@ -64,6 +64,7 @@ function formatRow(row, images = [], variants = [], sizeDetails = [], colorDetai
   const zoomImages = images.some((image) => image.zoomUrl)
     ? images.map((image) => image.zoomUrl || null)
     : [];
+  const sellingPrice = effectiveSalePrice(price, row.discount_percent, row.sale_price, row.base_price);
   return {
     id: row.id,
     name: row.name,
@@ -71,8 +72,10 @@ function formatRow(row, images = [], variants = [], sizeDetails = [], colorDetai
     description: row.description,
     basePrice: Number(row.base_price),
     originalPrice: price,
-    discountPercent: row.discount_percent == null ? null : Number(row.discount_percent),
-    price: salePrice(price, row.discount_percent),
+    salePrice: row.sale_price != null ? Number(row.sale_price) :
+      (row.discount_percent ? effectiveSalePrice(row.base_price, row.discount_percent) : null),
+    discountPercent: row.sale_price == null && row.discount_percent == null ? null : discountPercentage(price, sellingPrice),
+    price: sellingPrice,
     featured: row.featured,
     badge: row.badge_name || '',
     badgeId: row.badge_id || null,
@@ -86,7 +89,7 @@ function formatRow(row, images = [], variants = [], sizeDetails = [], colorDetai
     imageObjects: images,
     variants: variants.map(variant => ({ ...variant,
       originalPrice: variant.price ?? Number(row.base_price),
-      price: salePrice(variant.price ?? row.base_price, row.discount_percent)
+      price: effectiveSalePrice(variant.price ?? row.base_price, row.discount_percent, row.sale_price, row.base_price)
     })),
     sizeAvailability: activeSizes.map(detail => ({
       size: detail.name,
@@ -383,19 +386,20 @@ const Product = {
     };
   },
 
-  async create({
-    name, categoryId, description = '', basePrice, discountPercent = null, featured = false, badgeId = null,
-    images = [], zoomImages = [], variants = [], sizeIds = [], colorIds = [], sizeInventory = [], createdBy = null,
-    inventoryReason = null
-  }) {
+  async create(input) {
+    const {
+      name, categoryId, description = '', basePrice, discountPercent = null, salePrice = null, featured = false, badgeId = null,
+      images = [], zoomImages = [], variants = [], sizeIds = [], colorIds = [], sizeInventory = [], createdBy = null,
+      inventoryReason = null
+    } = pricingWrite(input);
     const slug = `${slugify(name)}-${Date.now().toString(36).slice(-4)}`;
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `INSERT INTO products (name, slug, category_id, description, base_price, featured, badge_id, discount_percent)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [name, slug, categoryId, description, basePrice, featured, badgeId || null, discountPercent]
+        `INSERT INTO products (name, slug, category_id, description, base_price, featured, badge_id, discount_percent, sale_price)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [name, slug, categoryId, description, basePrice, featured, badgeId || null, discountPercent, salePrice]
       );
       const productId = rows[0].id;
       await replaceImages(client, productId, images, zoomImages);
@@ -413,11 +417,12 @@ const Product = {
   },
 
   async update(id, data) {
+    data = pricingWrite(data);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       const fieldMap = {
-        basePrice: 'base_price', discountPercent: 'discount_percent', categoryId: 'category_id', badgeId: 'badge_id', isActive: 'is_active'
+        basePrice: 'base_price', discountPercent: 'discount_percent', salePrice: 'sale_price', categoryId: 'category_id', badgeId: 'badge_id', isActive: 'is_active'
       };
       const fields = [];
       const values = [];

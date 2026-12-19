@@ -29,6 +29,7 @@ export interface Product {
   // Backward-compat price (min variant price or base price)
   price: number;
   basePrice: number;
+  salePrice?: number | null;
   originalPrice?: number;
   discountPercent?: number | null;
   category: string;

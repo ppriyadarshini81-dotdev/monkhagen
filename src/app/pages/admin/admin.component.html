@@ -46,17 +46,16 @@
           </select>
         </div>
         <div>
-          <label class="mh-label">Price (₹) *</label>
-          <input class="mh-input" type="number" [(ngModel)]="form.price" />
+          <label class="mh-label">MRP (₹) *</label>
+          <input class="mh-input" type="number" min="0" step="0.01" [(ngModel)]="form.price" />
         </div>
         <div>
-          <label class="mh-label" for="product-discount">Discount (%)</label>
-          <input id="product-discount" class="mh-input" type="number" min="0" max="99.99" step="0.01"
-            placeholder="Optional" [(ngModel)]="form.discountPercent" />
-          <small>Leave blank to keep the original price.</small>
-          <p *ngIf="form.price != null && form.discountPercent != null && form.discountPercent > 0 && form.discountPercent < 100">
-            Sale price: <strong>&#8377;{{ discountPreview | number: '1.0-2' }}</strong>
-            <del class="mh-price-original">&#8377;{{ form.price | number: '1.0-2' }}</del>
+          <label class="mh-label" for="product-discount">Discounted price (₹)</label>
+          <input id="product-discount" class="mh-input" type="number" min="0.01" [max]="form.price" step="0.01"
+            placeholder="Optional selling price" [(ngModel)]="form.salePrice" />
+          <small>Enter the final selling price. Leave blank to sell at MRP.</small>
+          <p *ngIf="form.price != null && form.salePrice != null && form.salePrice > 0 && form.salePrice <= form.price">
+            Calculated discount: <strong>{{ discountPercentPreview | number: '1.0-0' }}% OFF</strong>
           </p>
         </div>
         <div>
@@ -184,8 +183,8 @@
           {{ p.name }}
         </span>
         <span>{{ p.category }}</span>
-        <span class="mh-price-group"><strong>₹{{ p.price | number: '1.0-2' }}</strong><del class="mh-price-original" *ngIf="p.discountPercent">₹{{ p.originalPrice | number: '1.0-2' }}</del></span>
-        <span>{{ p.discountPercent ? (p.discountPercent + '%') : '—' }}</span>
+        <span class="mh-price-group"><strong>₹{{ p.price | number: '1.0-0' }}</strong><del class="mh-price-original" *ngIf="p.discountPercent">₹{{ p.originalPrice | number: '1.0-0' }}</del></span>
+        <span>{{ p.discountPercent ? ((p.discountPercent | number: '1.0-0') + '%') : '—' }}</span>
         <span>{{ p.stock }}</span>
         <span class="mh-table__act">
           <button (click)="editProduct(p)">Edit</button>

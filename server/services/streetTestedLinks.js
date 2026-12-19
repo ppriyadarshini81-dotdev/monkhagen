@@ -1,10 +1,11 @@
 const { pool } = require('../config/db');
 const media = require('./streetTestedService');
-const { salePrice } = require('./productPricing');
+const { salePrice, discountPercentage } = require('./productPricing');
 
 async function getFeed(admin = false) {
   const [{ images }, { rows }] = await Promise.all([media.getImages(), pool.query(`
     SELECT links.key AS src, p.id, p.name, p.slug, p.base_price, p.discount_percent,
+      (to_jsonb(p)->>'sale_price')::numeric AS sale_price,
       (SELECT MIN(COALESCE(v.price, p.base_price)) FROM product_variants v
         WHERE v.product_id = p.id AND v.is_active = TRUE) AS variant_price,
       (SELECT image_url FROM product_images WHERE product_id = p.id
@@ -14,9 +15,10 @@ async function getFeed(admin = false) {
     WHERE h.id = TRUE ${admin ? '' : 'AND p.is_active = TRUE AND c.is_active = TRUE'}`)]);
   const products = new Map(rows.map(row => {
     const originalPrice = Number(row.variant_price ?? row.base_price);
+    const price = salePrice(originalPrice, row.discount_percent, row.sale_price, row.base_price);
     return [row.src, { id: row.id, name: row.name, slug: row.slug, image: row.image,
-      originalPrice, price: salePrice(originalPrice, row.discount_percent),
-      discountPercent: row.discount_percent == null ? null : Number(row.discount_percent) }];
+      originalPrice, price,
+      discountPercent: row.sale_price == null && row.discount_percent == null ? null : discountPercentage(originalPrice, price) }];
   }));
   return { images: images.map(image => ({ ...image, product: products.get(image.src) || null })) };
 }
