@@ -1,0 +1,34 @@
+<section *ngIf="images.length" class="looks" aria-labelledby="visualize-buy-title" aria-roledescription="carousel">
+  <div class="looks__heading">
+    <span>Street tested. Styled by you.</span>
+    <h2 id="visualize-buy-title">Visualize and Buy</h2>
+  </div>
+  <div class="looks__viewport" (touchstart)="touchStart($event)" (touchend)="touchEnd($event)" (touchcancel)="touchEnd($event)">
+    <div class="looks__track" [class.looks__track--animated]="animating" [style.--position]="position"
+      (transitionend)="transitionEnd($event)">
+      <a *ngFor="let image of slides; let i = index" class="looks__card" [routerLink]="image.product ? ['/product', image.product.slug] : ['/products']"
+        [class.looks__card--active]="i === position" [attr.aria-hidden]="images.length > 1 && (i < images.length || i >= images.length * 2) ? 'true' : null"
+        [attr.tabindex]="images.length > 1 && (i < images.length || i >= images.length * 2) ? -1 : 0"
+        [attr.aria-label]="image.product ? 'Shop ' + image.product.name : 'Shop the Monk Hagen collection'">
+        <img [src]="image.src" [alt]="image.alt" loading="lazy" decoding="async" />
+        <span class="looks__bag" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 8h14l-1 13H6L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
+        </span>
+        <span class="looks__shop" *ngIf="image.product as product; else shopCollection">
+          <img class="looks__product-image" *ngIf="product.image" [src]="product.image" alt="" loading="lazy" />
+          <span><strong>{{ product.name }}</strong><span class="looks__price">&#8377;{{ product.price | number:'1.0-2' }}
+            <del *ngIf="product.discountPercent">&#8377;{{ product.originalPrice | number:'1.0-2' }}</del></span></span>
+          <span aria-hidden="true">&#8599;</span>
+        </span>
+        <ng-template #shopCollection><span class="looks__shop">Shop the collection <span aria-hidden="true">&#8599;</span></span></ng-template>
+      </a>
+    </div>
+  </div>
+  <div class="looks__controls" *ngIf="images.length > 1">
+    <button type="button" (click)="navigate(-1)" aria-label="Previous street style image">&#8592;</button>
+    <span>{{ activeIndex + 1 }} / {{ images.length }}</span>
+    <button type="button" (click)="navigate(1)" aria-label="Next street style image">&#8594;</button>
+    <button class="looks__pause" type="button" (click)="paused = !paused" [attr.aria-pressed]="paused"
+      [attr.aria-label]="paused ? 'Play street style slideshow' : 'Pause street style slideshow'">{{ paused ? 'Play' : 'Pause' }}</button>
+  </div>
+</section>

@@ -4,11 +4,13 @@ import { MetaConsentService } from '../../services/meta-consent.service';
 @Component({
   selector: 'app-meta-consent', standalone: true,
   template: `
-    @if (open || !consent.choice) {
+    @if (open) {
       <section aria-label="Meta analytics preferences" class="preferences">
-        <p>Allow Meta analytics to help us measure shopping activity and advertising? This shares browsing and cart activity with Meta. You can change your choice anytime.</p>
-        <button type="button" (click)="choose(true)">Allow Meta analytics</button>
-        <button type="button" (click)="choose(false)">Decline</button>
+        <p>Meta analytics shares browsing and cart activity, browser identifiers, and your IP address with Meta to measure shopping activity and advertising. For signed-in customers, verified email addresses and phone numbers are shared as hashes for matching. It is enabled by default. Your saved preferences and browser privacy signals take priority.</p>
+        <p>Tracking is currently {{ consent.allowed ? 'on' : 'off' }}.</p>
+        <button type="button" (click)="choose(true)">Enable Meta analytics</button>
+        <button type="button" (click)="choose(false)">Turn off Meta analytics</button>
+        <button type="button" (click)="open = false">Close</button>
       </section>
     }
     <button type="button" class="settings" (click)="open = !open">Analytics preferences</button>

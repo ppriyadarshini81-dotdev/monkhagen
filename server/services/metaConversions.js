@@ -1,4 +1,5 @@
 const { createHash } = require('node:crypto');
+const { isIP } = require('node:net');
 
 const PIXEL_ID = '2904268629955209';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -16,7 +17,7 @@ function createMetaConversions({ environment = process.env, fetchImpl = globalTh
       Boolean(environment.META_CONVERSIONS_API_ACCESS_TOKEN?.trim());
   }
 
-  function eventFor(input, userAgent) {
+  function eventFor(input, userAgent, context = {}) {
     if (!input || input.consent !== true || !UUID.test(input.eventId || '') ||
         !UUID.test(input.visitorId || '') || !PRODUCT_ID.test(input.productId || '') ||
         !Number.isSafeInteger(input.eventTime) || input.eventTime > Math.floor(now() / 1000) + 60 ||
@@ -29,6 +30,21 @@ function createMetaConversions({ environment = process.env, fetchImpl = globalTh
     const safePath = /^\/(?:product\/[a-zA-Z0-9_-]{1,200}|products|cart)?\/?$/.test(path) ? path : '/';
     const userData = { client_user_agent: userAgent.slice(0, 1024),
       external_id: [createHash('sha256').update(input.visitorId).digest('hex')] };
+    if (typeof context.clientIp === 'string' && isIP(context.clientIp)) userData.client_ip_address = context.clientIp;
+    // Identity comes from the freshly authenticated database user, never from
+    // a tracking request body, typed form fields, or an unverified profile.
+    const user = context.user;
+    if (user?.role === 'customer' && user.emailVerified === true && typeof user.email === 'string') {
+      const email = user.email.trim().toLowerCase();
+      if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        userData.em = [createHash('sha256').update(email).digest('hex')];
+      }
+    }
+    if (user?.role === 'customer' && user.phoneVerified === true && typeof user.phone === 'string') {
+      // Verified phone identities must already contain their country code.
+      const phone = user.phone.trim().replace(/[+\s().-]/g, '');
+      if (/^[1-9]\d{10,14}$/.test(phone)) userData.ph = [createHash('sha256').update(phone).digest('hex')];
+    }
     for (const name of ['fbp', 'fbc']) {
       if (typeof input[name] === 'string' && /^fb\.\d+\.\d{10,16}\.[a-zA-Z0-9_.-]{1,400}$/.test(input[name])) userData[name] = input[name];
     }
@@ -56,7 +72,9 @@ function createMetaConversions({ environment = process.env, fetchImpl = globalTh
         });
         const result = await response.json();
         if (response.ok && result.events_received === 1 && !result.error) {
-          log({ component: 'meta_capi', status: 'accepted', eventId: event.event_id });
+          log({ component: 'meta_capi', status: 'accepted', eventId: event.event_id,
+            matching: Object.fromEntries(['client_ip_address', 'em', 'ph', 'fbp', 'fbc', 'external_id']
+              .map(key => [key, Boolean(event.user_data[key])])) });
           return { status: 'accepted' };
         }
         retryable = response.status === 429 || response.status >= 500 || result.error?.is_transient === true;
@@ -70,13 +88,13 @@ function createMetaConversions({ environment = process.env, fetchImpl = globalTh
     return { status: 'unavailable' };
   }
 
-  async function send(input, userAgent) {
+  async function send(input, userAgent, context = {}) {
     if (!enabled()) {
       log({ component: 'meta_capi', status: 'disabled_or_unconfigured' });
       return { status: 'disabled' };
     }
     if (input?.consent !== true) return { status: 'consent_required' };
-    const event = eventFor(input, userAgent);
+    const event = eventFor(input, userAgent, context);
     if (!event) return { status: 'invalid' };
     for (const [key, entry] of deliveries) if (entry.expires <= now()) deliveries.delete(key);
     const existing = deliveries.get(event.event_id);

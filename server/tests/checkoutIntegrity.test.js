@@ -186,10 +186,10 @@ test('prepaid checkout reserves stock once and same-token retries reuse the serv
   const input = attempt();
   const [first, second] = await Promise.all([payments.createPaymentOrder(USER, input), payments.createPaymentOrder(USER, input)]);
   assert.equal(first.localOrderId, second.localOrderId);
-  assert.equal(first.amount, 9000);
+  assert.equal(first.amount, 9500);
   assert.equal(fixture.state.orders[0].subtotal, '100.00');
-  assert.equal(fixture.state.orders[0].discount_amount, '10.00');
-  assert.equal(fixture.state.orders[0].total_amount, '90.00');
+  assert.equal(fixture.state.orders[0].discount_amount, '5.00');
+  assert.equal(fixture.state.orders[0].total_amount, '95.00');
   assert.equal(fixture.state.stock, 1);
   assert.equal(remoteCreates, 1);
   assert.equal(fixture.state.orders.length, 1);
@@ -211,14 +211,21 @@ test('Razorpay rate limiting returns a safe retry message and rolls back reserve
   assert.equal(fixture.state.orders.length, 1);
   assert.equal(fixture.state.stock, 1);
 });
-test('first prepaid offer is not applied after the customer has already placed a COD order', async () => {
+test('5% prepaid offer applies even after the customer has placed a COD order', async () => {
   const fixture = setup({ priorOrders: [{ id: crypto.randomUUID(), user_id: USER, payment_method: 'cod',
     payment_status: 'pending', order_status: 'confirmed' }] });
   const payment = await payments.createPaymentOrder(USER, attempt());
-  assert.equal(payment.amount, 10000);
+  assert.equal(payment.amount, 9500);
   const order = fixture.state.orders.at(-1);
-  assert.equal(order.discount_amount, '0.00');
-  assert.equal(order.total_amount, '100.00');
+  assert.equal(order.discount_amount, '5.00');
+  assert.equal(order.total_amount, '95.00');
+});
+test('5% prepaid offer applies to returning prepaid customers', async () => {
+  const fixture = setup({ priorOrders: [{ id: crypto.randomUUID(), user_id: USER, payment_method: 'razorpay',
+    payment_status: 'paid', order_status: 'delivered' }] });
+  const payment = await payments.createPaymentOrder(USER, attempt());
+  assert.equal(payment.amount, 9500);
+  assert.equal(fixture.state.orders.at(-1).discount_amount, '5.00');
 });
 test('concurrent customers cannot buy the last stock twice or create an unbacked payment order', async () => {
   const fixture = setup({ stock: 1 });
@@ -243,7 +250,7 @@ test('changed cart replaces an unpaid checkout, releases old stock once, and cha
   fixture.state.quantity = 2;
   const second = await payments.createPaymentOrder(USER, input);
   assert.notEqual(second.localOrderId, first.localOrderId);
-  assert.equal(second.amount, 18000);
+  assert.equal(second.amount, 19000);
   assert.equal(fixture.state.orders[0].order_status, 'cancelled');
   assert.ok(fixture.state.orders[0].inventory_released_at);
   assert.equal(fixture.state.stock, 1);
@@ -258,7 +265,7 @@ test('changed prices and delivery details invalidate an earlier payment snapshot
   fixture.state.unitPrice = '120.00';
   const second = await payments.createPaymentOrder(USER, attempt());
   assert.notEqual(first.localOrderId, second.localOrderId);
-  assert.equal(second.amount, 10800);
+  assert.equal(second.amount, 11400);
   fixture.state.addresses.at(-1).address_line1 = 'An old delivery address';
   const third = await payments.createPaymentOrder(USER, attempt());
   assert.notEqual(second.localOrderId, third.localOrderId);
@@ -270,7 +277,7 @@ test('changed cart cannot replace a captured, authorized, or unverified payment'
   await payments.createPaymentOrder(USER, attempt());
   fixture.state.quantity = 2;
   const normalFetch = fetchOrder;
-  fetchOrder = async id => ({ ...await normalFetch(id), status: 'paid', amount_paid: 9000 });
+  fetchOrder = async id => ({ ...await normalFetch(id), status: 'paid', amount_paid: 9500 });
   await assert.rejects(payments.createPaymentOrder(USER, attempt()), /processing/);
   fetchOrder = normalFetch;
   fetchPayments = async () => ({ count: 1, items: [{ status: 'authorized' }] });
@@ -289,9 +296,9 @@ test('checkout recovers a captured payment after a missed callback and expired r
   order.inventory_reservation_expires_at = new Date(Date.now() - 1000);
   fixture.state.quantity = 2;
   const normalFetch = fetchOrder;
-  fetchOrder = async id => ({ ...await normalFetch(id), status: 'paid', amount_paid: 9000 });
+  fetchOrder = async id => ({ ...await normalFetch(id), status: 'paid', amount_paid: 9500 });
   fetchPayments = async id => ({ count: 2, items: [{ status: 'failed' },
-    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9000, currency: 'INR', amount_refunded: 0 }] });
+    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9500, currency: 'INR', amount_refunded: 0 }] });
   const recovered = await payments.createPaymentOrder(USER, attempt());
   assert.equal(recovered.recoveredPayment.paymentStatus, 'paid');
   assert.equal(recovered.recoveredPayment.orderStatus, 'confirmed');
@@ -311,7 +318,7 @@ test('captured checkout recovery records payment even when the updated bag has n
   fixture.state.orders[0].inventory_released_at = new Date();
   fixture.state.quantity = 2;
   fetchPayments = async id => ({ count: 1, items: [
-    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9000, currency: 'INR' }] });
+    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9500, currency: 'INR' }] });
   const recovered = await payments.createPaymentOrder(USER, attempt());
   assert.equal(recovered.recoveredPayment.paymentStatus, 'paid');
   assert.equal(recovered.recoveredPayment.fulfillmentHoldReason, 'ORDER_INVENTORY_REVIEW_REQUIRED');
@@ -324,7 +331,7 @@ test('recovery cart SQL removes paid quantities while preserving additions and o
   const fixture = setup();
   await payments.createPaymentOrder(USER, attempt());
   fetchPayments = async id => ({ count: 1, items: [
-    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9000, currency: 'INR' }] });
+    { id: 'pay_recovered', order_id: id, status: 'captured', amount: 9500, currency: 'INR' }] });
   await payments.createPaymentOrder(USER, attempt());
   const queries = fixture.statements.filter(({ sql }) => /^(DELETE FROM|UPDATE) cart_items ci/.test(sql));
   assert.equal(queries.length, 2);
@@ -346,9 +353,9 @@ test('recovery cart SQL removes paid quantities while preserving additions and o
 test('capture recovery rejects incorrect payment order, amount, currency, and refunded payments', async () => {
   const fixture = setup();
   await payments.createPaymentOrder(USER, attempt());
-  for (const invalid of [{ order_id: 'another_order' }, { amount: 1 }, { currency: 'USD' }, { amount_refunded: 9000 }]) {
+  for (const invalid of [{ order_id: 'another_order' }, { amount: 1 }, { currency: 'USD' }, { amount_refunded: 9500 }]) {
     fetchPayments = async id => ({ count: 1, items: [
-      { id: 'pay_invalid', order_id: id, status: 'captured', amount: 9000, currency: 'INR', ...invalid }] });
+      { id: 'pay_invalid', order_id: id, status: 'captured', amount: 9500, currency: 'INR', ...invalid }] });
     await assert.rejects(payments.createPaymentOrder(USER, attempt()), /processing/);
     assert.equal(fixture.state.orders[0].payment_status, 'pending');
     assert.equal(fixture.state.shipments.size, 0);
@@ -468,8 +475,8 @@ test('processed partial/full refunds deduplicate refund IDs and capture replay c
   assert.equal(fixture.state.orders[0].refunded_amount, '40.00');
   assert.equal(fixture.state.orders[0].payment_status, 'partially_refunded');
   assert.equal(fixture.state.refunds.size, 1);
-  await payments.processWebhook(...event('refund.processed', { refund: { entity: { ...refund, id: 'rfnd_mock_2', amount: 5000 } } }));
-  assert.equal(fixture.state.orders[0].refunded_amount, '90.00');
+  await payments.processWebhook(...event('refund.processed', { refund: { entity: { ...refund, id: 'rfnd_mock_2', amount: 5500 } } }));
+  assert.equal(fixture.state.orders[0].refunded_amount, '95.00');
   const kicks = fixture.kicks.length;
   assert.equal((await payments.verifyPayment(USER, verify)).paymentStatus, 'refunded');
   assert.equal(fixture.kicks.length, kicks);
@@ -510,11 +517,11 @@ test('refund delivered before capture establishes financial state and holds ship
   const fixture = setup({ stock: 1 });
   await payments.createPaymentOrder(USER, attempt());
   captured(fixture.state.orders[0]);
-  providerPayment = { ...providerPayment, status: 'refunded', amount_refunded: 9000 };
-  const refund = { id: 'rfnd_early', payment_id: 'pay_mock', amount: 9000, currency: 'INR', status: 'processed' };
+  providerPayment = { ...providerPayment, status: 'refunded', amount_refunded: 9500 };
+  const refund = { id: 'rfnd_early', payment_id: 'pay_mock', amount: 9500, currency: 'INR', status: 'processed' };
   await payments.processWebhook(...event('refund.processed', { refund: { entity: refund } }));
   assert.equal(fixture.state.orders[0].payment_status, 'refunded');
-  assert.equal(fixture.state.orders[0].refunded_amount, '90.00');
+  assert.equal(fixture.state.orders[0].refunded_amount, '95.00');
   assert.equal(fixture.state.orders[0].fulfillment_hold_reason, 'ORDER_REFUND_REVIEW_REQUIRED');
   assert.equal(fixture.kicks.length, 0);
   await payments.processWebhook(...event('payment.captured', { payment: { entity: { ...providerPayment, status: 'captured' } } }));

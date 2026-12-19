@@ -12,6 +12,8 @@ export interface CartItem {
   color: string | null;
   sku: string | null;
   price: number | null;
+  originalPrice?: number;
+  discountPercent?: number | null;
   imageUrl: string | null;
   stock: number | null;
 }

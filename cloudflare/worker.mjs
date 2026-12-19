@@ -47,9 +47,18 @@ export default {
       'transfer-encoding', 'upgrade', 'forwarded', 'x-real-ip'
     ]);
     for (const name of [...headers.keys()]) {
-      if (removed.has(name) || name.startsWith('x-forwarded-') || name.startsWith('cf-')) {
+      if (removed.has(name) || name.startsWith('x-forwarded-') || name.startsWith('cf-') || name.startsWith('x-mh-meta-')) {
         headers.delete(name);
       }
+    }
+    // Cloudflare supplies CF-Connecting-IP at the edge. Forward it only to our
+    // tracking endpoint with a server-side shared secret, never a caller token.
+    const visitorIp = request.headers.get('CF-Connecting-IP');
+    if (url.pathname === '/api/analytics/meta/add-to-cart' && request.method === 'POST' &&
+        typeof env.META_PROXY_SECRET === 'string' && env.META_PROXY_SECRET.length >= 32 &&
+        visitorIp && visitorIp.length <= 45 && /^[\da-f:.]+$/i.test(visitorIp)) {
+      headers.set('X-MH-Meta-Client-IP', visitorIp);
+      headers.set('X-MH-Meta-Proxy-Token', env.META_PROXY_SECRET);
     }
     const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
     try {

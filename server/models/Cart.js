@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const offers = require('../services/offerService');
+const { salePriceSql, discountSql } = require('../services/productPricing');
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -20,6 +21,8 @@ function formatItem(row) {
     color: row.color || null,
     sku: row.sku || null,
     price: row.effective_price !== null ? Number(row.effective_price) : null,
+    originalPrice: Number(row.original_price ?? row.effective_price),
+    discountPercent: Number(row.discount_percent || 0),
     imageUrl: row.image_url || null,
     stock: row.stock !== undefined ? row.stock : null
   };
@@ -55,7 +58,9 @@ const Cart = {
         p.name  AS product_name,
         p.slug  AS product_slug,
         pv.size, pv.color, pv.sku,
-        COALESCE(pv.price, p.base_price) AS effective_price,
+        ${salePriceSql} AS effective_price,
+        COALESCE(pv.price, p.base_price) AS original_price,
+        ${discountSql} AS discount_percent,
         CASE WHEN psd.inventory_configured AND psd.is_active THEN psd.stock_quantity ELSE 0 END AS stock,
         pi.image_url
       FROM cart_items ci
@@ -68,7 +73,7 @@ const Cart = {
     `, [cartId]);
     const items = rows.map(formatItem);
     const total = items.reduce((s, i) => s + (i.price || 0) * i.quantity, 0);
-    const prepaidOffer = await offers.firstPrepaidOffer(pool, userId, Math.round(total * 100));
+    const prepaidOffer = offers.prepaidOffer(Math.round(total * 100));
     return { cartId, items, total, prepaidOffer: offers.publicOffer(prepaidOffer) };
   },
 

@@ -13,11 +13,12 @@ import { NewsletterService } from '../../services/newsletter.service';
 import { HomepageMediaService } from '../../services/homepage-media.service';
 import { DEFAULT_HOMEPAGE_MEDIA, HomepageMedia } from '../../models/homepage-media.model';
 import { Subscription } from 'rxjs';
+import { VisualizeBuyComponent } from '../../components/visualize-buy/visualize-buy.component';
 
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ProductCardComponent],
+  imports: [CommonModule, FormsModule, RouterLink, ProductCardComponent, VisualizeBuyComponent],
   templateUrl: './home.component.html',
   styleUrl: './home.component.css'
 })

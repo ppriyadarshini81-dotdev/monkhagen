@@ -8,7 +8,7 @@ import { AnalyticsService } from './analytics.service';
 import { MetaPixelService } from './meta-pixel.service';
 
 const EMPTY_OFFER: PrepaidOffer = {
-  code: 'MONKHAGEN10', discountPercent: 10, eligible: false, eligibilityVerified: false,
+  code: 'MONKHAGEN5', discountPercent: 5, eligible: false, eligibilityVerified: false,
   discountAmount: 0, totalAmount: 0
 };
 const EMPTY_CART: Cart = { cartId: '', items: [], total: 0, prepaidOffer: EMPTY_OFFER };
@@ -136,6 +136,8 @@ export class CartService {
           color: variant.color || color,
           sku: variant.sku,
           price: variant.price ?? product.price,
+          originalPrice: variant.originalPrice ?? product.originalPrice ?? product.price,
+          discountPercent: product.discountPercent ?? null,
           imageUrl: product.images[0] || null,
           stock: variant.stock
         });

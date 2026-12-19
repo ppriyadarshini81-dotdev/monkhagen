@@ -9,7 +9,7 @@
     </header>
 
     <div class="mh-cart-preview__offer" *ngIf="cart.prepaidOffer.eligible">
-      {{ cart.prepaidOffer.discountPercent }}% off your first prepaid order
+      {{ cart.prepaidOffer.discountPercent }}% off on your prepaid order
       <strong>{{ cart.prepaidOffer.code }}</strong>
       <small *ngIf="!cart.prepaidOffer.eligibilityVerified">Sign in to validate</small>
     </div>
@@ -37,6 +37,8 @@
               <button data-meta-action="changeQuantity" type="button" (click)="changeQuantity(item, 1)" [disabled]="isUpdating(item) || (item.stock !== null && item.quantity >= item.stock)" aria-label="Increase quantity">+</button>
             </div>
             <strong>&#8377;{{ (item.price || 0) * item.quantity | number: '1.2-2' }}</strong>
+            <span class="mh-price-original" *ngIf="item.discountPercent">MRP <del>&#8377;{{ (item.originalPrice || 0) * item.quantity | number: '1.0-2' }}</del></span>
+            <span class="mh-price-discount" *ngIf="item.discountPercent">({{ item.discountPercent }}% OFF)</span>
           </div>
         </div>
       </article>
@@ -50,11 +52,11 @@
 
     <footer class="mh-cart-preview__footer" *ngIf="cart.items.length">
       <div class="mh-cart-preview__saving" *ngIf="cart.prepaidOffer.eligible">
-        <span>Welcome Offer</span>
+        <span>Prepaid Offer</span>
         <strong>&minus;&#8377;{{ cart.prepaidOffer.discountAmount | number: '1.2-2' }}</strong>
       </div>
       <div class="mh-cart-preview__total">
-        <span>Subtotal <small *ngIf="cart.prepaidOffer.eligible">after Welcome Offer</small></span>
+        <span>Subtotal <small *ngIf="cart.prepaidOffer.eligible">after Prepaid Offer</small></span>
         <strong>&#8377;{{ prepaidTotal | number: '1.2-2' }}</strong>
       </div>
       <a data-meta-action="close" class="mh-cart-preview__checkout" routerLink="/cart" (click)="close()">View cart &amp; checkout</a>

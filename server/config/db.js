@@ -927,10 +927,14 @@ async function connectDB({ migrate = process.env.NODE_ENV !== 'production' } = {
     const afterSalesOrdersSchemaApplied = await runMigration('027_after_sales_orders_schema', applyAfterSalesOrdersSchemaMigration);
     const homepageMediaApplied = await runMigration('028_homepage_media', applyHomepageMediaMigration);
     const bannerSettingsApplied = await runMigration('029_banner_settings', applyBannerSettingsMigration);
+    const productDiscountsApplied = await runMigration('030_product_discounts', database =>
+      database.query(readFileSync(path.join(__dirname, '..', 'migrations', '030_product_discounts.sql'), 'utf8')));
+    const streetTestedLinksApplied = await runMigration('031_street_tested_links', database =>
+      database.query(readFileSync(path.join(__dirname, '..', 'migrations', '031_street_tested_links.sql'), 'utf8')));
 
     console.log(
       baseApplied || shippingApplied || firebaseAuthApplied || productPageContentApplied || sizeChartCareApplied || googleAdminApplied || integrityApplied || sessionsApplied || analyticsApplied || returnsApplied || returnItemCommentsApplied || productReviewsApplied || transactionalEmailApplied || productZoomImagesApplied || transactionalSmsApplied || financialLedgerApplied || analyticsDashboardApplied || sizeInventoryApplied || codRefundDestinationApplied || financialEventActorApplied || addressEmailApplied
-      || orderCancellationsApplied || emailOtpApplied || newsletterSubscribersApplied || returnEligibilityPolicyApplied || returnItemReplacementSizesApplied || returnItemInspectionApplied || afterSalesOrdersSchemaApplied || homepageMediaApplied || bannerSettingsApplied ? 'Database migrations applied successfully'
+      || orderCancellationsApplied || emailOtpApplied || newsletterSubscribersApplied || returnEligibilityPolicyApplied || returnItemReplacementSizesApplied || returnItemInspectionApplied || afterSalesOrdersSchemaApplied || homepageMediaApplied || bannerSettingsApplied || productDiscountsApplied || streetTestedLinksApplied ? 'Database migrations applied successfully'
         : 'Database schema is up to date'
     );
   } catch (err) {

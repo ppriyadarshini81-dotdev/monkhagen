@@ -1,4 +1,5 @@
 const addressValidationError = require('./addressValidation');
+const { salePriceSql } = require('./productPricing');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function error(status, message) { return Object.assign(new Error(message), { status }); }
@@ -28,7 +29,7 @@ async function checkoutSnapshot(client, userId, addressId, { reservedItems = [] 
       pv.is_active AS variant_active, pv.size, pv.color, pv.sku,
       psd.id AS inventory_id, psd.stock_quantity AS stock,
       psd.inventory_configured, psd.is_active AS size_active,
-      COALESCE(pv.price, p.base_price) AS unit_price
+      ${salePriceSql} AS unit_price
     FROM cart_items ci JOIN products p ON p.id = ci.product_id
     JOIN categories c ON c.id = p.category_id
     JOIN product_variants pv ON pv.id = ci.variant_id AND pv.product_id = ci.product_id

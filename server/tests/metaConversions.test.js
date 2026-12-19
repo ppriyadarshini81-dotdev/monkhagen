@@ -110,15 +110,21 @@ test('dedup cache stays bounded without evicting recent IDs and rejecting older-
   await f.send(data, 'Browser'); assert.equal(f.calls.length, 1);
 });
 
-test('base loader defaults denied, respects privacy signals and grants/revokes without a second initialization', () => {
+test('base loader defaults on, respects opt-outs and privacy signals, and initializes only once', () => {
   const code = readFileSync(require.resolve('../../public/meta-pixel.js'), 'utf8');
   function run(choice, navigator = {}) {
     const events = {}, calls = [];
-    const window = { fbq: (...args) => calls.push(args), addEventListener: (name, listener) => { events[name] = listener; } };
-    vm.runInNewContext(code, { window, navigator, localStorage: { getItem: () => choice }, document: {} });
+    const window = { crypto: { randomUUID }, fbq: (...args) => calls.push(args), addEventListener: (name, listener) => { events[name] = listener; } };
+    vm.runInNewContext(code, { window, navigator, localStorage: { getItem: key => key === 'mh_meta_consent_v1' ? choice : null, setItem() {} }, document: {} });
     return { calls, events };
   }
-  const denied = run(null); assert.ok(!denied.calls.some(call => call[0] === 'init'));
+  const defaultTracking = run(null);
+  assert.equal(defaultTracking.calls.filter(call => call[0] === 'init').length, 1);
+  defaultTracking.events['storage']({ key: 'mh_meta_consent_v1', newValue: 'denied' });
+  assert.deepEqual(Array.from(defaultTracking.calls.at(-1)), ['consent', 'revoke']);
+  defaultTracking.events['storage']({ key: 'mh_meta_consent_v1', newValue: null });
+  assert.equal(defaultTracking.calls.filter(call => call[0] === 'init').length, 1);
+  const denied = run('denied'); assert.ok(!denied.calls.some(call => call[0] === 'init'));
   denied.events['mh-meta-consent']({ detail: true }); denied.events['mh-meta-consent']({ detail: true });
   assert.equal(denied.calls.filter(call => call[0] === 'init').length, 1);
   assert.equal(denied.calls.filter(call => call[2] === 'PageView').length, 1);
@@ -126,5 +132,55 @@ test('base loader defaults denied, respects privacy signals and grants/revokes w
   assert.deepEqual(Array.from(denied.calls.at(-1)), ['consent', 'revoke']);
   for (const signal of [{ doNotTrack: '1' }, { globalPrivacyControl: true }]) {
     assert.ok(!run('granted', signal).calls.some(call => call[0] === 'init'));
+    assert.ok(!run(null, signal).calls.some(call => call[0] === 'init'));
   }
+});
+
+test('CAPI hashes only verified server-side contact details and ignores injected identity in event bodies', async () => {
+  const f = fixture();
+  const user = { role: 'customer', email: '  Shopper@Example.test ', emailVerified: true,
+    phone: '+91 98765 43210', phoneVerified: true };
+  await f.send({ ...input(), email: 'attacker@example.test', client_ip_address: '198.51.100.99' }, 'Browser',
+    { user, clientIp: '203.0.113.9' });
+  const event = JSON.parse(f.calls[0][1].body).data[0];
+  assert.deepEqual(event.user_data.em, [createHash('sha256').update('shopper@example.test').digest('hex')]);
+  assert.deepEqual(event.user_data.ph, [createHash('sha256').update('919876543210').digest('hex')]);
+  assert.equal(event.user_data.client_ip_address, '203.0.113.9');
+  assert.ok(!f.calls[0][1].body.includes('Shopper@'));
+  assert.ok(!f.calls[0][1].body.includes('98765'));
+  const log = f.logs[0];
+  assert.equal(log.matching.em, true); assert.equal(log.matching.ph, true);
+  assert.ok(!JSON.stringify(f.logs).includes('203.0.113.9'));
+  for (const context of [{}, { user: { ...user, emailVerified: false, phoneVerified: false } },
+    { user: { ...user, role: 'admin' } }, { user: { ...user, email: 'invalid', phone: '9876543210' }, clientIp: 'not-an-ip' }]) {
+    const data = f.eventFor(input(), 'Browser', context).user_data;
+    assert.equal(data.em, undefined); assert.equal(data.ph, undefined); assert.equal(data.client_ip_address, undefined);
+  }
+});
+
+test('base loader shares the visitor ID and retains genuine ad clicks only while tracking is permitted', () => {
+  const code = readFileSync(require.resolve('../../public/meta-pixel.js'), 'utf8');
+  function run({ search = '', choice = null, signal = {}, blocked = false } = {}) {
+    const stored = new Map([['mh_meta_consent_v1', choice]]), calls = [];
+    const window = { location: { href: 'https://www.monkhagen.in/' + search }, crypto: { randomUUID },
+      fbq: (...args) => calls.push(args), addEventListener() {} };
+    const document = { cookie: '' };
+    const localStorage = { getItem: key => { if (blocked) throw new Error('blocked'); return stored.get(key) || null; },
+      setItem: (key, value) => { if (blocked) throw new Error('blocked'); stored.set(key, value); } };
+    vm.runInNewContext(code, { window, navigator: signal, document, localStorage, URL });
+    return { window, document, calls, stored };
+  }
+  const ad = run({ search: '?fbclid=actual_Ad-Click123' });
+  assert.match(ad.document.cookie, /^_fbc=fb\.1\.\d{13}\.actual_Ad-Click123;/);
+  const identity = ad.calls.find(call => call[0] === 'init')[2].external_id;
+  assert.equal(identity, ad.window.mhMetaVisitorId);
+  assert.equal(identity, ad.stored.get('mh_meta_visitor_v1'));
+  assert.equal(run().document.cookie, '');
+  assert.equal(run({ search: '?fbclid=private%40example.test' }).document.cookie, '');
+  for (const options of [{ choice: 'denied' }, { signal: { globalPrivacyControl: true } }]) {
+    const denied = run({ search: '?fbclid=actual_Ad-Click123', ...options });
+    assert.equal(denied.document.cookie, ''); assert.equal(denied.window.mhMetaVisitorId, undefined);
+  }
+  const blocked = run({ blocked: true });
+  assert.equal(blocked.calls.find(call => call[0] === 'init')[2].external_id, blocked.window.mhMetaVisitorId);
 });

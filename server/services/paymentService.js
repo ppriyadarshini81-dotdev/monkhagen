@@ -209,7 +209,7 @@ async function createPaymentOrder(userId, { addressId, checkoutToken }) {
     }
     if (pending.rows.length) snapshot = await inventory.checkoutSnapshot(client, userId, addressId);
     const { cart, address, items, amount } = snapshot;
-    const prepaidOffer = await offers.firstPrepaidOffer(client, userId, amount);
+    const prepaidOffer = offers.prepaidOffer(amount);
     const discount = prepaidOffer.discountPaise;
     const payable = prepaidOffer.totalPaise;
     const localOrderNumber = orderNumber();
