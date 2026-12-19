@@ -4,14 +4,16 @@ import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { HomepageImage, HomepageMedia, InstagramMedia } from '../../models/homepage-media.model';
 import { HomepageMediaService } from '../../services/homepage-media.service';
+import { StreetStyleLinksComponent } from '../../components/street-style-links/street-style-links.component';
 
 type UploadSection = 'hero' | 'instagram' | 'adVideo' | 'adPoster';
 
 @Component({
-  selector: 'app-admin-homepage-media', standalone: true, imports: [CommonModule, FormsModule],
+  selector: 'app-admin-homepage-media', standalone: true, imports: [CommonModule, FormsModule, StreetStyleLinksComponent],
   templateUrl: './admin-homepage-media.component.html', styleUrl: './admin-homepage-media.component.css'
 })
 export class AdminHomepageMediaComponent implements OnInit, OnDestroy {
+  streetLinksOpen = false;
   content: HomepageMedia | null = null;
   loading = false;
   saving = false;

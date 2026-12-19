@@ -41,21 +41,29 @@ not a guarantee.
 
 ## Consent and customer information
 
-The storefront presents Allow/Decline buttons and a persistent Analytics preferences
-control. No Meta script or noscript beacon loads before consent. All explicit
-Meta events use the same consent gate. DNT/GPC override consent. Withdrawal stops
+The storefront defaults tracking on and provides a persistent Analytics preferences
+control with enable/disable choices. Saved declines and DNT/GPC prevent tracking,
+including the base Pixel loader. All explicit Meta events use the same gate. Withdrawal stops
 new events and client retries and calls Pixel consent revoke; already transmitted
 or in-flight events cannot be recalled. Consent is stored in
 `mh_meta_consent_v1`; session memory handles unavailable storage.
 
-After opt-in, a random pseudonymous visitor UUID (`mh_meta_visitor_v1`) is sent to
-the backend and SHA-256 hashed there as `external_id`. Permitted `_fbp` and `_fbc`
-values are read explicitly after opt-in and validated server-side; these and the
-User-Agent are not hashed. No emails, names, phones, addresses, order details or
-payment identifiers are forwarded. URL queries/fragments are removed and only
-bounded storefront paths are allowed. No client IP is sent: the existing proxy
-does not reliably preserve shopper IPs. The Cloudflare cookie/header protections
-are unchanged. No credentials or raw provider error messages are logged.
+While tracking is permitted, a random pseudonymous visitor UUID
+(`mh_meta_visitor_v1`) is shared between the Pixel initialization and the CAPI
+request. The backend SHA-256 hashes it as `external_id`. A shared session-memory
+identity supports storage-restricted browsers. `_fbp` and `_fbc` values are
+validated server-side and are not hashed. A genuine `fbclid` on the landing URL
+is retained as `_fbc`; no click identifier is fabricated for non-ad traffic.
+
+For authenticated customers only, normalized verified email and phone values
+from the fresh database user record are SHA-256 hashed into `em` and `ph`.
+Unverified, malformed and browser-submitted contact information is omitted.
+Names, addresses, payment details and unrelated user profile data are not sent.
+URL queries/fragments are removed from event URLs; only bounded storefront paths
+are allowed. The Worker authenticates the original client IP for the AddToCart
+endpoint using `META_PROXY_SECRET`; the backend rejects untrusted forwarding
+headers and never substitutes Render/Cloudflare socket addresses. Credentials,
+IPs, contact identifiers and raw provider error messages are not logged.
 
 ## Render configuration (manual)
 
@@ -70,11 +78,44 @@ keys manually to the backend service's Environment settings there.
 | `META_CONVERSIONS_API_ACCESS_TOKEN` | Generate a token authorized for that dataset; Render secret only |
 | `META_CAPI_ENABLED` | `true` to enable; default/missing/`false` skips CAPI |
 | `META_CAPI_TEST_EVENT_CODE` | Optional temporary Test Events code; remove after testing |
+| `META_PROXY_SECRET` | Independently generated 32+ character secret, identical on Render and Cloudflare Worker; authenticates original shopper IP forwarding |
 
 No existing Meta aliases were found. Missing credentials, disabled CAPI or a
 different dataset skip tracking and leave shopping operational. This intentionally
 does not fail backend startup. Check `meta_capi` diagnostics after enabling.
 No production variables were changed during implementation.
+
+### Match-quality deployment checks (December 19, 2026)
+
+Deploy the matching frontend, backend and Worker changes together. Set the same
+new random `META_PROXY_SECRET` in Render's secret environment settings and in
+the Worker using `npx wrangler secret put META_PROXY_SECRET`; do not put it in
+`wrangler.jsonc`, frontend variables, browser bundles, logs or source control.
+Cloudflare supplies the original `CF-Connecting-IP` at its edge; direct Render
+requests and local Angular proxy traffic intentionally have no trusted shopper IP.
+
+Run `npm run meta:check` in the backend environment to inspect configuration
+presence without printing secrets or sending an event. Check the token is valid
+for dataset `2904268629955209` in Meta's tools; a presence check cannot validate
+credentials or the Worker's matching secret. The Worker must use the same secret,
+and Cloudflare's visitor-IP header removal must not be enabled for this route.
+
+In Meta Events Manager, choose today's date and open Test Events. With a temporary
+backend test code and an approved test identity, confirm one real successful cart
+addition produces Browser and Server AddToCart with the same ID. Inspect the
+server event's customer-information fields: client user agent, external ID and
+available fbp/fbc; a request through the configured Worker should include client
+IP. A signed-in verified test customer may also supply em/ph hashes. Do not use
+real customer details or fabricate contact information or ad clicks to boost a score.
+
+In browser DevTools, inspect `X-Meta-Delivery` on the tracking request. Only
+`accepted` means the provider confirmed receipt; `disabled` or `rejected` still
+return 204 so tracking cannot break shopping. Render's `meta_capi` accepted logs
+include boolean matching-parameter flags for diagnosis. Investigate rejection
+codes or transport failures before assessing coverage. Remove the test event code
+when finished, then assess newly received production events rather than the old
+November/December screenshot. Match-quality scores and attribution are determined
+by Meta; no particular score is guaranteed by these changes.
 
 The pinned endpoint is `POST https://graph.facebook.com/v27.0/2904268629955209/events`
 with a server-only bearer token. Meta's [current using-the-API guide](https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api)

@@ -49,7 +49,12 @@
       </button>
       <div class="mh-pd__meta">
         <div class="mh-pd__mrp">
-          <span><b>MRP:</b> <strong>&#8377;{{ product.price | number: '1.2-2' }}</strong></span>
+          <span class="mh-price-group">
+            <b *ngIf="!product.discountPercent">MRP:</b>
+            <strong>&#8377;{{ product.price | number: '1.0-2' }}</strong>
+            <span class="mh-price-original" *ngIf="product.discountPercent">MRP <del>&#8377;{{ product.originalPrice | number: '1.0-2' }}</del></span>
+            <span class="mh-price-discount" *ngIf="product.discountPercent">({{ product.discountPercent }}% OFF)</span>
+          </span>
           <small>(Inclusive of all taxes)</small>
         </div>
         <span class="mh-pd__stock" *ngIf="product.stock === 0">Sold out</span>
@@ -61,7 +66,7 @@
           <span class="mh-pd__offer-icon" aria-hidden="true">%</span>
           <div>
             <strong>{{ cart.prepaidOffer.discountPercent }}% OFF</strong>
-            <span>On your first prepaid order</span>
+            <span>On your prepaid order</span>
             <code>Code: {{ cart.prepaidOffer.code }}</code>
           </div>
         </article>

@@ -8,7 +8,7 @@ import type { PaymentOrder, VerifiedPayment } from './payment.service';
 
 type Parameters = Record<string, unknown>;
 type Pixel = (...args: unknown[]) => void;
-declare global { interface Window { fbq?: Pixel; } }
+declare global { interface Window { fbq?: Pixel; mhMetaVisitorId?: string; } }
 
 const PIXEL_ID = '2904268629955209';
 const PURCHASES_KEY = 'mh_meta_purchases_v1';

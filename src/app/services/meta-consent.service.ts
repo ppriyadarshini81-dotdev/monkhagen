@@ -20,7 +20,7 @@ export class MetaConsentService {
   }
   get allowed(): boolean {
     const navigator = this.document.defaultView?.navigator;
-    return this.choice === 'granted' && navigator?.doNotTrack !== '1' &&
+    return this.choice !== 'denied' && navigator?.doNotTrack !== '1' &&
       !(navigator as Navigator & { globalPrivacyControl?: boolean })?.globalPrivacyControl;
   }
   set(granted: boolean): void {
@@ -31,6 +31,11 @@ export class MetaConsentService {
   }
   visitorId(): string {
     if (this.visitor) return this.visitor;
+    const bootstrapId = this.document.defaultView?.mhMetaVisitorId;
+    if (bootstrapId && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bootstrapId)) {
+      this.visitor = bootstrapId;
+      return this.visitor;
+    }
     try { this.visitor = this.document.defaultView?.localStorage.getItem('mh_meta_visitor_v1') || null; } catch { /* Use session memory. */ }
     if (!this.visitor || !/^[0-9a-f-]{36}$/i.test(this.visitor)) this.visitor = this.document.defaultView!.crypto.randomUUID();
     try { this.document.defaultView?.localStorage.setItem('mh_meta_visitor_v1', this.visitor); } catch { /* Use session memory. */ }

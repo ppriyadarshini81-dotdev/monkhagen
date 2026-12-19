@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { salePrice, salePriceSql } = require('../services/productPricing');
 
 function slugify(value) {
   return String(value)
@@ -69,7 +70,9 @@ function formatRow(row, images = [], variants = [], sizeDetails = [], colorDetai
     slug: row.slug,
     description: row.description,
     basePrice: Number(row.base_price),
-    price,
+    originalPrice: price,
+    discountPercent: row.discount_percent == null ? null : Number(row.discount_percent),
+    price: salePrice(price, row.discount_percent),
     featured: row.featured,
     badge: row.badge_name || '',
     badgeId: row.badge_id || null,
@@ -81,7 +84,10 @@ function formatRow(row, images = [], variants = [], sizeDetails = [], colorDetai
     images: images.map((i) => i.url),
     zoomImages,
     imageObjects: images,
-    variants,
+    variants: variants.map(variant => ({ ...variant,
+      originalPrice: variant.price ?? Number(row.base_price),
+      price: salePrice(variant.price ?? row.base_price, row.discount_percent)
+    })),
     sizeAvailability: activeSizes.map(detail => ({
       size: detail.name,
       sizeId: detail.id,
@@ -361,7 +367,7 @@ const Product = {
     const { rows } = await pool.query(
       `SELECT pv.*, p.name AS product_name, p.base_price,
               psd.stock_quantity AS size_stock, psd.inventory_configured, psd.is_active AS size_inventory_active,
-              COALESCE(pv.price, p.base_price) AS effective_price
+              ${salePriceSql} AS effective_price
        FROM product_variants pv
        JOIN products p ON p.id = pv.product_id
        JOIN product_size_details psd ON psd.product_id = pv.product_id AND psd.size_id = pv.size_id
@@ -378,7 +384,7 @@ const Product = {
   },
 
   async create({
-    name, categoryId, description = '', basePrice, featured = false, badgeId = null,
+    name, categoryId, description = '', basePrice, discountPercent = null, featured = false, badgeId = null,
     images = [], zoomImages = [], variants = [], sizeIds = [], colorIds = [], sizeInventory = [], createdBy = null,
     inventoryReason = null
   }) {
@@ -387,9 +393,9 @@ const Product = {
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `INSERT INTO products (name, slug, category_id, description, base_price, featured, badge_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [name, slug, categoryId, description, basePrice, featured, badgeId || null]
+        `INSERT INTO products (name, slug, category_id, description, base_price, featured, badge_id, discount_percent)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [name, slug, categoryId, description, basePrice, featured, badgeId || null, discountPercent]
       );
       const productId = rows[0].id;
       await replaceImages(client, productId, images, zoomImages);
@@ -411,7 +417,7 @@ const Product = {
     try {
       await client.query('BEGIN');
       const fieldMap = {
-        basePrice: 'base_price', categoryId: 'category_id', badgeId: 'badge_id', isActive: 'is_active'
+        basePrice: 'base_price', discountPercent: 'discount_percent', categoryId: 'category_id', badgeId: 'badge_id', isActive: 'is_active'
       };
       const fields = [];
       const values = [];

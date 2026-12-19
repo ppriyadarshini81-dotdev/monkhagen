@@ -384,3 +384,10 @@ app-admin-analytics .refresh:active:not(:disabled) { transform: translateY(0); }
   app-product-details .mh-pd__buy { grid-template-columns: 1fr; }
   app-product-details .mh-qty { justify-self: start; }
 }
+/* Shared product sale prices across catalog, detail, cart and administration. */
+.mh-price-group { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; }
+.mh-price-original { color: #626572; font-size: .85em; font-weight: 400; }
+.mh-price-discount { color: #087a55; font-weight: 700; white-space: nowrap; }
+app-admin .mh-product-table .mh-table__row { grid-template-columns: minmax(220px, 2.4fr) minmax(140px, 1fr) minmax(130px, 1fr) 90px 70px minmax(140px, 1fr); }
+app-admin .mh-product-table { overflow-x: auto; }
+app-admin .mh-product-table .mh-table__row { min-width: 900px; }

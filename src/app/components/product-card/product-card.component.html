@@ -58,7 +58,11 @@
     <span class="mh-pcard__cat">{{ product.category }}</span>
     <h3 class="mh-pcard__name">{{ product.name }}</h3>
     <div class="mh-pcard__foot">
-      <span class="mh-pcard__price">₹{{ product.price | number }}</span>
+      <span class="mh-pcard__price mh-price-group">
+        <strong>₹{{ product.price | number: '1.0-2' }}</strong>
+        <span class="mh-price-original" *ngIf="product.discountPercent">MRP <del>₹{{ product.originalPrice | number: '1.0-2' }}</del></span>
+        <span class="mh-price-discount" *ngIf="product.discountPercent">({{ product.discountPercent }}% OFF)</span>
+      </span>
       <span class="mh-pcard__rating">★ {{ product.rating || '—' }}</span>
     </div>
   </div>

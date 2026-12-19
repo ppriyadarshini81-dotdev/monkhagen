@@ -58,10 +58,22 @@ forwarded. Login handling reads only the role and new-user flag.
 - Explicit application events are scoped to this Pixel using `trackSingle` and
   `trackSingleCustom`.
 - Additional customer action events are suppressed on `/admin` and `/dashboard`.
-- Meta analytics default to denied until explicitly allowed through Analytics
-  preferences, including the base loader and PageView. DNT/GPC override opt-in.
+- Meta analytics default on unless disabled in Analytics preferences. DNT/GPC
+  and saved declines override that default, including the base loader and PageView.
   Withdrawal revokes the Pixel and stops new CAPI sends and browser retries. This
   preference is specific to Meta; existing first-party operational analytics remain unchanged.
+- Pixel and CAPI share the same visitor UUID. The backend hashes it as
+  `external_id`. Real `fbclid` landing parameters are retained as `_fbc` only
+  while tracking is permitted; ordinary traffic is never assigned a fake click ID.
+- AddToCart CAPI includes normalized hashes of verified email/phone from the
+  authenticated customer record, when present. No browser-submitted contact fields
+  are trusted. Guest events do not require customers to provide contact details.
+- The visitor IP is included only through authenticated Cloudflare Worker headers
+  using matching `META_PROXY_SECRET` secrets on Cloudflare and Render. Render's
+  socket address and arbitrary forwarding headers are never treated as shopper IPs.
+- `X-Meta-Delivery` distinguishes accepted, rejected, disabled and blocked tracking
+  requests. Backend accepted-event logs include only parameter-presence flags,
+  never the customer identifiers, hashes, IPs or tokens themselves.
 - A blocked/missing Pixel or unavailable browser storage never prevents shopping.
 - Browser tracking cannot recover a purchase verified only by a server webhook
   after the customer closes the browser. Purchase and InitiateCheckout have no

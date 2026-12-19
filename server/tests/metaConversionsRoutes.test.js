@@ -27,8 +27,11 @@ test('the real analytics route accepts guests and authenticated customers and re
   for (const headers of [{}, { Authorization: `Bearer ${signToken(customer)}` }]) {
     const response = await request(headers); assert.equal(response.status, 204);
     assert.equal(await response.text(), ''); assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('x-meta-delivery'), 'accepted');
   }
   assert.equal(calls.length, 2);
+  assert.equal(calls[0][2].user, undefined);
+  assert.equal(calls[1][2].user, customer);
 });
 test('privacy headers suppress delivery even if a caller asserts consent', async () => {
   calls = [];
@@ -37,7 +40,10 @@ test('privacy headers suppress delivery even if a caller asserts consent', async
 });
 test('missing credentials and Meta rejection cannot fail cart/checkout requests; transient tracking errors are retryable', async () => {
   for (const status of ['disabled', 'rejected', 'consent_required']) {
-    outcome = status; assert.equal((await request()).status, 204);
+    outcome = status;
+    const response = await request();
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('x-meta-delivery'), status);
   }
   outcome = 'invalid'; assert.equal((await request()).status, 400);
   outcome = 'unavailable'; assert.equal((await request()).status, 503);

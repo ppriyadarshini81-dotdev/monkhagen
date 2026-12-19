@@ -17,6 +17,28 @@ files may already have been uploaded.
 Copied URLs can be pasted into Homepage Media or another media URL field. Uploading
 does not change homepage content until the corresponding editor's changes are saved.
 
+### Visualize and Buy
+
+The `STREET TESTED` folder is automatically displayed in a carousel immediately
+after the homepage Instagram section. All supported pictures, including pictures
+in nested folders, are included. Uploading here automatically adds a picture;
+the storage listing is cached for one minute and open homepages refresh once per
+minute. No hardcoded image list needs updating.
+
+Open **Homepage Media → Manage Visualize and Buy product links** to select the
+product pictured in each image. Save each link individually. Linked cards show
+the current product name, thumbnail and price and open that product's page.
+An image without an assigned active product remains visible with a collection
+link. Removing a mapping never deletes its image. A new image needs its product
+assigned; image filenames do not reliably identify the item shown.
+
+The carousel advances every three seconds and supports swipes and previous/next
+controls. Hovering and focused controls do not stop autoplay. The pause button
+stops autoplay; hidden tabs suspend advances and reduced-motion preferences
+shorten transitions. Apply `031_street_tested_links` before
+deploying this feature. Its public endpoint exposes only the fixed STREET TESTED
+image feed and active linked products; product-link editing requires admin login.
+
 ## Deployment
 
 No database migration or new dependency is required. Deploy the backend and frontend.

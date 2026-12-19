@@ -95,8 +95,15 @@ describe('AddToCart Pixel and CAPI bridge', () => {
     pixel.calls.reset();
     cart.updateQuantity(cart.items[0].id, 4).subscribe(); expectPair();
   });
-  it('unknown/denied consent suppresses both channels; withdrawing consent stops retries', () => {
+  it('tracking defaults on without recording a customer choice', () => {
     localStorage.removeItem('mh_meta_consent_v1');
+    cart.add(product, 2, 'M', 'Blue').subscribe();
+    backend.expectOne(endpoint).flush(null);
+    expect(pixel).toHaveBeenCalled();
+    expect(localStorage.getItem('mh_meta_consent_v1')).toBeNull();
+  });
+  it('denied consent suppresses both channels; withdrawing consent stops retries', () => {
+    localStorage.setItem('mh_meta_consent_v1', 'denied');
     cart.add(product, 2, 'M', 'Blue').subscribe();
     expect(pixel).not.toHaveBeenCalled(); backend.expectNone(endpoint);
     const consent = TestBed.inject(MetaConsentService);
@@ -110,6 +117,20 @@ describe('AddToCart Pixel and CAPI bridge', () => {
     window.fbq = undefined;
     cart.add(product, 2, 'M', 'Blue').subscribe();
     backend.expectOne(endpoint).flush(null); expect(cart.items.length).toBe(1);
+  });
+  it('uses the bootstrap visitor identity for CAPI even when storage is blocked', () => {
+    const previousIdentity = window.mhMetaVisitorId;
+    const identity = window.crypto.randomUUID();
+    window.mhMetaVisitorId = identity;
+    try {
+      spyOn(Storage.prototype, 'getItem').and.throwError('storage blocked');
+      const consent = TestBed.inject(MetaConsentService);
+      consent.set(true);
+      TestBed.inject(MetaPixelService).cartChange(item, 1, true);
+      const request = backend.expectOne(endpoint);
+      expect(request.request.body.visitorId).toBe(identity);
+      request.flush(null);
+    } finally { window.mhMetaVisitorId = previousIdentity; }
   });
   it('privacy signals override stored consent', () => {
     Object.defineProperty(window.navigator, 'globalPrivacyControl', { configurable: true, value: true });

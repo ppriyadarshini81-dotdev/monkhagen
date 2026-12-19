@@ -8,6 +8,10 @@
       <button class="primary" type="button" (click)="save()" [disabled]="busy || !dirty">{{ saving ? 'Saving…' : 'Save changes' }}</button>
     </div>
   </header>
+  <button type="button" (click)="streetLinksOpen = !streetLinksOpen" [attr.aria-expanded]="streetLinksOpen">
+    {{ streetLinksOpen ? 'Close' : 'Manage' }} Visualize and Buy product links
+  </button>
+  <app-street-style-links *ngIf="streetLinksOpen"></app-street-style-links>
   <p *ngIf="loading" role="status">Loading homepage media…</p>
   <p class="notice" *ngIf="uploading" role="status">Uploading media. Please keep this page open.</p>
   <p class="notice notice--success" *ngIf="message" role="status">{{ message }}</p>

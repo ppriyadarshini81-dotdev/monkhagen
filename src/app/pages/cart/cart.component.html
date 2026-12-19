@@ -40,6 +40,8 @@
               <ng-container *ngIf="item.color">{{ item.color }}</ng-container>
             </span>
             <span class="mh-cart__price">₹{{ item.price | number }}</span>
+            <span class="mh-price-original" *ngIf="item.discountPercent">MRP <del>₹{{ item.originalPrice | number: '1.0-2' }}</del></span>
+            <span class="mh-price-discount" *ngIf="item.discountPercent">({{ item.discountPercent }}% OFF)</span>
           </div>
           <div class="mh-cart__controls">
             <div class="mh-qty">
@@ -64,7 +66,7 @@
           <span><s aria-label="Original shipping charge">&#8377;100</s> <strong>Free</strong></span>
         </div>
         <div class="mh-cart__row mh-cart__row--offer" *ngIf="cart.prepaidOffer.eligible">
-          <span>Welcome Offer <small>{{ cart.prepaidOffer.code }}</small></span>
+          <span>Prepaid Offer <small>{{ cart.prepaidOffer.code }}</small></span>
           <strong>&minus;&#8377;{{ cart.prepaidOffer.discountAmount | number: '1.2-2' }}</strong>
         </div>
         <div class="mh-cart__row mh-cart__row--total">
@@ -82,7 +84,7 @@
           <span class="mh-cart__offer-icon" aria-hidden="true">%</span>
           <div class="mh-cart__offer-copy">
             <strong>{{ cart.prepaidOffer.discountPercent }}% OFF</strong>
-            <span>On your first prepaid order</span>
+            <span>On your prepaid order</span>
             <code>Code: {{ cart.prepaidOffer.code }}</code>
           </div>
           <span class="mh-cart__offer-applied" *ngIf="cart.prepaidOffer.eligibilityVerified; else guestOfferStatus"><span aria-hidden="true">&#10003;</span> Applied</span>
@@ -186,7 +188,7 @@
     </fieldset>
     <p class="mh-error mh-checkout-error" role="alert" *ngIf="checkoutError">{{ checkoutError }}</p>
     <button data-meta-action="loadAddresses" type="button" class="mh-btn mh-btn--ghost" *ngIf="checkoutStep === 'address' && checkoutError && !placing && !addingAddress && addresses.length === 0" (click)="loadAddresses()">Reload addresses</button>
-    <footer class="mh-address-footer"><div class="mh-address-total"><span>ORDER TOTAL <small *ngIf="checkoutDiscount">{{ cart.prepaidOffer.code }} Welcome Offer: &minus;&#8377;{{ checkoutDiscount | number: '1.2-2' }}</small><small *ngIf="codFee">COD charge: +&#8377;{{ codFee | number: '1.2-2' }}</small><small *ngIf="!checkoutDiscount && !codFee">Complimentary delivery</small></span><strong>&#8377;{{ grandTotal | number: '1.2-2' }}</strong></div>
+    <footer class="mh-address-footer"><div class="mh-address-total"><span>ORDER TOTAL <small *ngIf="checkoutDiscount">{{ cart.prepaidOffer.code }} Prepaid Offer: &minus;&#8377;{{ checkoutDiscount | number: '1.2-2' }}</small><small *ngIf="codFee">COD charge: +&#8377;{{ codFee | number: '1.2-2' }}</small><small *ngIf="!checkoutDiscount && !codFee">Complimentary delivery</small></span><strong>&#8377;{{ grandTotal | number: '1.2-2' }}</strong></div>
     <div class="mh-payment-actions" *ngIf="checkoutStep === 'payment'">
       <button data-meta-action="backToAddress" type="button" class="mh-btn mh-btn--ghost" [disabled]="placing" (click)="backToAddress()">&#8592; Back</button>
       <button type="submit" class="mh-btn mh-btn--gold mh-btn--block" [disabled]="placing">{{ placing ? 'Placing order...' : (codEnabled && paymentMethod === 'cod' ? 'Place COD order' : 'Pay securely') }} <span aria-hidden="true">&#8594;</span></button>

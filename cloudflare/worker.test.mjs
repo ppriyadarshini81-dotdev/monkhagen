@@ -68,6 +68,29 @@ test('public dynamic API reads cannot retain stale catalogue data', async t => {
   assert.equal(response.headers.get('Pragma'), 'no-cache');
 });
 
+test('Meta forwarding replaces caller headers with edge identity only when the shared secret is configured', async t => {
+  const secret = 'a-test-proxy-secret-with-at-least-32-characters';
+  const requests = [];
+  mockFetch(t, async req => { requests.push(req); return new Response(null, { status: 204 }); });
+  const init = { method: 'POST', body: '{}', headers: {
+    'CF-Connecting-IP': '203.0.113.9', 'X-MH-Meta-Client-IP': '198.51.100.99', 'X-MH-Meta-Proxy-Token': 'attacker'
+  } };
+  await worker.fetch(request('/api/analytics/meta/add-to-cart', init), { ...env, META_PROXY_SECRET: secret });
+  assert.equal(requests[0].headers.get('X-MH-Meta-Client-IP'), '203.0.113.9');
+  assert.equal(requests[0].headers.get('X-MH-Meta-Proxy-Token'), secret);
+  assert.equal(requests[0].headers.get('CF-Connecting-IP'), null);
+  for (const config of [env, { ...env, META_PROXY_SECRET: 'short' }]) {
+    await worker.fetch(request('/api/analytics/meta/add-to-cart', init), config);
+    assert.equal(requests.at(-1).headers.get('X-MH-Meta-Client-IP'), null);
+    assert.equal(requests.at(-1).headers.get('X-MH-Meta-Proxy-Token'), null);
+  }
+  await worker.fetch(request('/api/cart', init), { ...env, META_PROXY_SECRET: secret });
+  assert.equal(requests.at(-1).headers.get('X-MH-Meta-Proxy-Token'), null);
+  const withoutEdge = { ...init, headers: { 'X-MH-Meta-Client-IP': '198.51.100.99', 'X-MH-Meta-Proxy-Token': 'attacker' } };
+  await worker.fetch(request('/api/analytics/meta/add-to-cart', withoutEdge), { ...env, META_PROXY_SECRET: secret });
+  assert.equal(requests.at(-1).headers.get('X-MH-Meta-Client-IP'), null);
+});
+
 for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
   test(`${method} preserves body and content type without caching`, async t => {
     const body = '{"quantity":2,"note":"unchanged"}';

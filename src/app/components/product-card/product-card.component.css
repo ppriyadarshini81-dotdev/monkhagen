@@ -162,6 +162,7 @@
 
 .mh-pcard__body {
   padding: 16px;
+  container-type: inline-size;
 }
 
 .mh-pcard__cat {
@@ -182,16 +183,27 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
 }
 
-.mh-pcard__price {
-  font-size: 16px;
+.mh-pcard__price.mh-price-group {
+  flex-wrap: nowrap;
+  gap: clamp(3px, 1.5cqi, 6px);
+  font-size: clamp(10px, 5cqi, 16px);
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.mh-pcard__price .mh-price-original,
+.mh-pcard__price .mh-price-discount {
+  font-size: .75em;
 }
 
 .mh-pcard__rating {
-  font-size: 13px;
+  flex-shrink: 0;
+  font-size: clamp(9px, 3.5cqi, 13px);
   color: var(--mh-accent);
+  white-space: nowrap;
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -219,6 +231,4 @@
   .mh-pcard__body { padding: 11px 10px 12px; }
   .mh-pcard__cat { display: block; overflow: hidden; font-size: 9px; letter-spacing: .1em; text-overflow: ellipsis; white-space: nowrap; }
   .mh-pcard__name { min-height: 2.6em; margin: 6px 0 10px; overflow-wrap: anywhere; font-size: 13px; }
-  .mh-pcard__price { font-size: 14px; }
-  .mh-pcard__rating { font-size: 11px; }
 }

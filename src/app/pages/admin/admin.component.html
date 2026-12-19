@@ -50,6 +50,16 @@
           <input class="mh-input" type="number" [(ngModel)]="form.price" />
         </div>
         <div>
+          <label class="mh-label" for="product-discount">Discount (%)</label>
+          <input id="product-discount" class="mh-input" type="number" min="0" max="99.99" step="0.01"
+            placeholder="Optional" [(ngModel)]="form.discountPercent" />
+          <small>Leave blank to keep the original price.</small>
+          <p *ngIf="form.price != null && form.discountPercent != null && form.discountPercent > 0 && form.discountPercent < 100">
+            Sale price: <strong>&#8377;{{ discountPreview | number: '1.0-2' }}</strong>
+            <del class="mh-price-original">&#8377;{{ form.price | number: '1.0-2' }}</del>
+          </p>
+        </div>
+        <div>
           <label class="mh-label">Total stock</label>
           <output class="mh-input mh-admin__stock-total">{{ totalSizeStock }}</output>
           <small class="mh-admin__field-help">Calculated automatically from active size inventory.</small>
@@ -164,9 +174,9 @@
     </div>
 
     <!-- Table -->
-    <div class="mh-table">
+    <div class="mh-table mh-product-table">
       <div class="mh-table__row mh-table__row--head">
-        <span>Product</span><span>Category</span><span>Price</span><span>Stock</span><span></span>
+        <span>Product</span><span>Category</span><span>Price</span><span>Discount</span><span>Stock</span><span></span>
       </div>
       <div class="mh-table__row" *ngFor="let p of products">
         <span class="mh-table__prod">
@@ -174,7 +184,8 @@
           {{ p.name }}
         </span>
         <span>{{ p.category }}</span>
-        <span>₹{{ p.price | number }}</span>
+        <span class="mh-price-group"><strong>₹{{ p.price | number: '1.0-2' }}</strong><del class="mh-price-original" *ngIf="p.discountPercent">₹{{ p.originalPrice | number: '1.0-2' }}</del></span>
+        <span>{{ p.discountPercent ? (p.discountPercent + '%') : '—' }}</span>
         <span>{{ p.stock }}</span>
         <span class="mh-table__act">
           <button (click)="editProduct(p)">Edit</button>
