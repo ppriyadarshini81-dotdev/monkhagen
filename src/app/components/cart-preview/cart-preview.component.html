@@ -36,9 +36,9 @@
               <span>{{ item.quantity }}</span>
               <button data-meta-action="changeQuantity" type="button" (click)="changeQuantity(item, 1)" [disabled]="isUpdating(item) || (item.stock !== null && item.quantity >= item.stock)" aria-label="Increase quantity">+</button>
             </div>
-            <strong>&#8377;{{ (item.price || 0) * item.quantity | number: '1.2-2' }}</strong>
-            <span class="mh-price-original" *ngIf="item.discountPercent">MRP <del>&#8377;{{ (item.originalPrice || 0) * item.quantity | number: '1.0-2' }}</del></span>
-            <span class="mh-price-discount" *ngIf="item.discountPercent">({{ item.discountPercent }}% OFF)</span>
+            <strong>&#8377;{{ (item.price || 0) * item.quantity | number: '1.0-0' }}</strong>
+            <span class="mh-price-original" *ngIf="item.discountPercent">MRP <del>&#8377;{{ (item.originalPrice || 0) * item.quantity | number: '1.0-0' }}</del></span>
+            <span class="mh-price-discount" *ngIf="item.discountPercent">({{ item.discountPercent | number: '1.0-0' }}% OFF)</span>
           </div>
         </div>
       </article>

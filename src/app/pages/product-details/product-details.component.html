@@ -51,9 +51,9 @@
         <div class="mh-pd__mrp">
           <span class="mh-price-group">
             <b *ngIf="!product.discountPercent">MRP:</b>
-            <strong>&#8377;{{ product.price | number: '1.0-2' }}</strong>
-            <span class="mh-price-original" *ngIf="product.discountPercent">MRP <del>&#8377;{{ product.originalPrice | number: '1.0-2' }}</del></span>
-            <span class="mh-price-discount" *ngIf="product.discountPercent">({{ product.discountPercent }}% OFF)</span>
+            <strong>&#8377;{{ product.price | number: '1.0-0' }}</strong>
+            <span class="mh-price-original" *ngIf="product.discountPercent">MRP <del>&#8377;{{ product.originalPrice | number: '1.0-0' }}</del></span>
+            <span class="mh-price-discount" *ngIf="product.discountPercent">({{ product.discountPercent | number: '1.0-0' }}% OFF)</span>
           </span>
           <small>(Inclusive of all taxes)</small>
         </div>

@@ -39,9 +39,9 @@
               <ng-container *ngIf="item.size && item.color"> · </ng-container>
               <ng-container *ngIf="item.color">{{ item.color }}</ng-container>
             </span>
-            <span class="mh-cart__price">₹{{ item.price | number }}</span>
-            <span class="mh-price-original" *ngIf="item.discountPercent">MRP <del>₹{{ item.originalPrice | number: '1.0-2' }}</del></span>
-            <span class="mh-price-discount" *ngIf="item.discountPercent">({{ item.discountPercent }}% OFF)</span>
+            <span class="mh-cart__price">₹{{ item.price | number: '1.0-0' }}</span>
+            <span class="mh-price-original" *ngIf="item.discountPercent">MRP <del>₹{{ item.originalPrice | number: '1.0-0' }}</del></span>
+            <span class="mh-price-discount" *ngIf="item.discountPercent">({{ item.discountPercent | number: '1.0-0' }}% OFF)</span>
           </div>
           <div class="mh-cart__controls">
             <div class="mh-qty">

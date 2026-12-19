@@ -44,6 +44,8 @@ function body(kind) {
       optional('categoryId', uuid); optional('badgeId', value => value === null || uuid(value));
       optional('basePrice', price);
       optional('discountPercent', value => value === null || (price(value) && value < 100));
+      optional('salePrice', value => value === null || (price(value) && value > 0 && (data.basePrice === undefined || value <= data.basePrice)));
+      if (data.salePrice != null && data.discountPercent != null) valid = false;
       for (const key of ['featured','isActive']) optional(key, value => typeof value === 'boolean');
       for (const key of ['sizeIds','colorIds']) optional(key, value => Array.isArray(value) && value.length <= 50 && value.every(uuid) && new Set(value.map(id => id.toLowerCase())).size === value.length);
       optional('images', value => Array.isArray(value) && value.length <= 20 && value.every(image =>

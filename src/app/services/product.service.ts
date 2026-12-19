@@ -6,6 +6,7 @@ import { Product } from '../models/product.model';
 export interface ProductWrite {
   name: string;
   basePrice: number;
+  salePrice?: number | null;
   discountPercent?: number | null;
   categoryId: string;
   badgeId: string | null;

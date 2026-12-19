@@ -94,7 +94,7 @@ exports.remove = asyncHandler(async (req, res) => {
 
 function sanitize(body) {
   const allowed = [
-    'name', 'description', 'basePrice', 'discountPercent', 'categoryId', 'featured', 'badgeId',
+    'name', 'description', 'basePrice', 'discountPercent', 'salePrice', 'categoryId', 'featured', 'badgeId',
     'isActive', 'images', 'zoomImages', 'variants', 'sizeIds', 'colorIds',
     'sizeInventory', 'inventoryReason'
   ];
